@@ -1,0 +1,11 @@
+// Cloudflare Workers static-assets deployment (Workers & Pages → Create → Import a repository).
+// Build command: npm run build    Deploy command: npx wrangler deploy
+{
+  "name": "repx",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    // Serve index.html for app routes such as /history and /settings.
+    "not_found_handling": "single-page-application"
+  }
+}

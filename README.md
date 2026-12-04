@@ -15,6 +15,12 @@ To try it on a phone on the same Wi-Fi, run `npm run build && npm run preview` a
 
 **Deep links:** configure the host to serve `index.html` for unknown paths (e.g. `/history`). After the first visit, the service worker handles this itself.
 
+### Cloudflare
+
+- **Pages** (Workers & Pages → Create → Pages → Connect to Git): build command `npm run build`, output directory `dist`. No `404.html` is shipped, so Pages serves `index.html` for app routes automatically; `public/_headers` sets caching.
+- **Workers** (Workers & Pages → Create → Import a repository): build command `npm run build`, deploy command `npx wrangler deploy`. `wrangler.jsonc` serves `dist/` with single-page-app routing.
+- Node 22 is pinned in `.node-version`.
+
 ## Install
 
 - **Android / desktop Chrome or Edge:** an **Install App** card appears on Home (and in Settings) when the browser offers installation.
