@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { KEYS, emptyData, loadAll, writeJSON } from '../lib/storage';
+import { previousPerformance, suggestDraft, totals } from '../lib/stats';
+import { makeBackup, mergeData, parseBackup } from '../lib/backup';
+import type { AppData, Workout } from '../types';
+
+const w = (id: string, startedAt: number, exerciseId: string, sets: [number, number][]): Workout => ({
+  id,
+  name: id,
+  startedAt,
+  finishedAt: startedAt + 3600_000,
+  exercises: [{ id: id + '-we', exerciseId, sets: sets.map(([weight, reps], i) => ({ id: `${id}-${i}`, weight, reps, completedAt: startedAt })) }],
+});
+
+beforeEach(() => localStorage.clear());
+
+describe('first launch', () => {
+  it('starts completely empty with zero totals', () => {
+    const { data, active, problem } = loadAll();
+    expect(data.workouts).toEqual([]);
+    expect(data.exercises).toEqual([]);
+    expect(active).toBeNull();
+    expect(problem).toBeNull();
+    expect(totals(data.workouts)).toEqual({ workouts: 0, exercises: 0, sets: 0, volume: 0 });
+  });
+});
+
+describe('storage safety', () => {
+  it('round-trips data and the active workout under versioned keys', () => {
+    const data: AppData = { ...emptyData(), workouts: [w('a', 1, 'bench', [[60, 8]])] };
+    writeJSON(KEYS.data, data);
+    writeJSON(KEYS.active, { id: 'x', name: 'Push', startedAt: 5, exercises: [] });
+    const res = loadAll();
+    expect(KEYS.data).toMatch(/:v1:/);
+    expect(res.data.workouts).toHaveLength(1);
+    expect(res.active?.name).toBe('Push');
+    expect(res.active?.drafts).toEqual({});
+  });
+
+  it('never silently deletes unreadable data', () => {
+    localStorage.setItem(KEYS.data, '{not json');
+    const res = loadAll();
+    expect(res.problem?.kind).toBe('recovered-corrupt');
+    const kept = Object.keys(localStorage).filter((k) => k.startsWith(KEYS.corruptPrefix));
+    expect(kept).toHaveLength(1);
+    expect(localStorage.getItem(kept[0])).toBe('{not json');
+  });
+});
+
+describe('previous workout comparison', () => {
+  it('uses only real saved records, most recent first', () => {
+    const ws = [w('old', 1000, 'bench', [[50, 10]]), w('new', 2000, 'bench', [[60, 8], [60, 7]]), w('other', 3000, 'squat', [[100, 5]])];
+    expect(previousPerformance(ws, 'bench')?.workout.id).toBe('new');
+    expect(previousPerformance(ws, 'deadlift')).toBeNull();
+    expect(previousPerformance(ws, 'bench', 'new')?.workout.id).toBe('old');
+  });
+
+  it('suggests the next set from last time, else leaves it blank', () => {
+    const prev = previousPerformance([w('p', 1, 'bench', [[60, 8], [62.5, 6]])], 'bench');
+    expect(suggestDraft({ id: 'x', exerciseId: 'bench', sets: [] }, prev)).toEqual({ weight: '60', reps: '8' });
+    expect(suggestDraft({ id: 'x', exerciseId: 'bench', sets: [] }, null)).toEqual({ weight: '', reps: '' });
+  });
+});
+
+describe('totals', () => {
+  it('counts workouts, distinct exercises, sets and kg-reps', () => {
+    const t = totals([w('a', 1, 'bench', [[60, 8], [60, 8]]), w('b', 2, 'squat', [[100, 5]])]);
+    expect(t).toEqual({ workouts: 2, exercises: 2, sets: 3, volume: 60 * 8 * 2 + 500 });
+  });
+});
+
+describe('backup', () => {
+  it('exports and re-imports losslessly', () => {
+    const data: AppData = { ...emptyData(), exercises: [{ id: 'bench', name: 'Bench Press', createdAt: 1 }], workouts: [w('a', 1, 'bench', [[60, 8]])] };
+    const res = parseBackup(JSON.stringify(makeBackup(data)));
+    expect(res.ok && res.data.workouts).toEqual(data.workouts);
+  });
+
+  it('rejects files that are not backups', () => {
+    expect(parseBackup('hello').ok).toBe(false);
+    expect(parseBackup('{"foo":1}').ok).toBe(false);
+  });
+
+  it('merges without removing anything and maps same-named exercises', () => {
+    const cur: AppData = { ...emptyData(), exercises: [{ id: 'b1', name: 'Bench Press', createdAt: 1 }], workouts: [w('a', 1, 'b1', [[60, 8]])] };
+    const inc: AppData = {
+      ...emptyData(),
+      exercises: [{ id: 'b2', name: 'bench press', createdAt: 1 }],
+      workouts: [w('a', 1, 'b2', [[1, 1]]), w('c', 2, 'b2', [[70, 5]])],
+    };
+    const m = mergeData(cur, inc);
+    expect(m.addedWorkouts).toBe(1);
+    expect(m.addedExercises).toBe(0);
+    expect(m.data.workouts).toHaveLength(2);
+    expect(m.data.workouts.find((x) => x.id === 'c')?.exercises[0].exerciseId).toBe('b1');
+    expect(m.data.workouts.find((x) => x.id === 'a')?.exercises[0].sets[0].weight).toBe(60);
+  });
+});

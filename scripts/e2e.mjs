@@ -1,0 +1,389 @@
+// End-to-end acceptance tests against the production build, in a real Chrome.
+// Usage: npm run build && npm run e2e
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const OUT = path.resolve('e2e-output');
+await mkdir(OUT, { recursive: true });
+const server = await preview({ preview: { port: 4173, strictPort: true, host: '127.0.0.1' }, logLevel: 'silent' });
+const BASE = 'http://127.0.0.1:4173';
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok: !!ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+
+const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome', headless: true });
+const ANDROID_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+const IPHONE_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+const phone = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 3,
+  isMobile: true,
+  hasTouch: true,
+  userAgent: ANDROID_UA,
+  acceptDownloads: true,
+});
+const page = await phone.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+const shot = (name, p = page) => p.screenshot({ path: path.join(OUT, `${name}.png`) });
+const text = (sel, p = page) => p.locator(sel).innerText();
+const stats = async (p = page) => (await p.locator('.stat .stat-value').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+const noHScroll = (p = page) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const stored = (p = page) =>
+  p.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('gym-tracker:v1:data') ?? 'null');
+    return d && { workouts: d.workouts.length, exercises: d.exercises.length };
+  });
+async function smallTargets(p = page) {
+  return p.evaluate(() =>
+    [...document.querySelectorAll('button, input, select, [role=tab]')]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        if (!r.width || !r.height || cs.visibility === 'hidden' || el.type === 'checkbox' || el.type === 'file') return false;
+        return r.height < 47.5 || r.width < 47.5;
+      })
+      .map((el) => `${el.tagName}.${el.className}:"${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 20)}" ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`),
+  );
+}
+const nav = (label) => page.locator('.bottom-nav').getByRole('button', { name: label, exact: true });
+
+// ---------------------------------------------------------------- 1 & 2
+await page.goto(BASE);
+await page.getByText('Ready to get stronger?').waitFor();
+check('1. First launch shows 0 workouts / 0 exercises / 0 sets / 0 kg-reps', JSON.stringify(await stats()) === JSON.stringify(['0', '0', '0', '0 kg-reps']), (await stats()).join(' | '));
+check(
+  '1. Welcome copy + "Start Your First Workout"',
+  (await page.getByText('Start your first workout and your progress will appear here.').count()) === 1 &&
+    (await page.getByRole('button', { name: 'Start Your First Workout' }).count()) === 1,
+);
+await shot('01-home-empty');
+const firstStore = await stored();
+check('2. No seeded data in LocalStorage', !firstStore || (firstStore.workouts === 0 && firstStore.exercises === 0), JSON.stringify(firstStore));
+await nav('History').click();
+check('2. History empty state', (await page.getByText('No workouts recorded yet.').count()) === 1);
+await nav('Progress').click();
+check('2. Progress empty state', (await page.getByText('Complete your first workout to start tracking your progress.').count()) === 1);
+await nav('Settings').click();
+check('2. Exercise list starts empty', (await page.getByText('No exercises yet.', { exact: false }).count()) === 1);
+await shot('02-settings');
+check('5. Mobile: no horizontal scroll (settings)', await noHScroll());
+await nav('Home').click();
+
+// ---------------------------------------------------------------- 3
+await page.getByRole('button', { name: 'Start Your First Workout' }).click();
+await page.getByText('Add your first exercise').waitFor();
+await page.getByRole('button', { name: 'Add Exercise' }).click();
+await page.getByText('Your exercise list is empty.', { exact: false }).waitFor();
+await shot('03-picker-empty');
+await page.getByLabel('Exercise name').fill('Bench Press');
+await page.getByRole('button', { name: /Create “Bench Press”/ }).click();
+await page.locator('.ex-title h1', { hasText: 'Bench Press' }).waitFor();
+check(
+  '11. No previous workout → honest empty comparison',
+  (await page.getByText('No previous workout available. Your performance will be recorded for future comparison.').count()) === 1,
+);
+const weight = page.locator('.stepper').nth(0).locator('input');
+const reps = page.locator('.stepper').nth(1).locator('input');
+check('5. Numeric keyboards', (await weight.getAttribute('inputmode')) === 'decimal' && (await reps.getAttribute('inputmode')) === 'numeric');
+const inputFont = await weight.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+check('5. Inputs ≥16px (no iOS focus zoom)', inputFont >= 16, `${inputFont}px`);
+await weight.fill('60');
+await reps.fill('8');
+await page.getByRole('button', { name: 'Complete Set 1' }).click();
+check('3. First set logged', (await page.locator('.set-row').count()) === 1);
+check('10. Rest timer auto-starts after a set', (await page.locator('.rest-running').count()) === 1);
+await page.getByRole('button', { name: 'Increase Weight by 2.5' }).click();
+check('4. Stepper + adds the configured increment', (await weight.inputValue()) === '62.5', await weight.inputValue());
+await page.getByRole('button', { name: 'Complete Set 2' }).click();
+await shot('04-active-workout');
+check('5. Mobile: no horizontal scroll (active workout)', await noHScroll());
+
+// ---------------------------------------------------------------- 9
+const vp = page.viewportSize();
+const dock = await page.locator('.action-dock .btn').boundingBox();
+check(
+  '9. Complete Set button sits in the thumb zone (bottom 30%, full width, ≥56px tall)',
+  dock && dock.y > vp.height * 0.7 && dock.width > vp.width * 0.85 && dock.height >= 56,
+  dock && `y=${Math.round(dock.y)} h=${Math.round(dock.height)} w=${Math.round(dock.width)}`,
+);
+const stepBtn = await page.locator('.step-btn').first().boundingBox();
+check('9. Large weight/rep controls', stepBtn && stepBtn.height >= 60 && stepBtn.width >= 56, `${Math.round(stepBtn.width)}x${Math.round(stepBtn.height)}`);
+const tiny = await smallTargets();
+check('5. All touch targets ≥48px (active workout)', tiny.length === 0, tiny.join('; '));
+
+// ---------------------------------------------------------------- 10
+const t1 = await text('.rest-time strong');
+await page.waitForTimeout(2200);
+const t2 = await text('.rest-time strong');
+const secs = (s) => s.split(':').reduce((m, x) => m * 60 + Number(x), 0);
+check('10. Rest timer counts down', secs(t1) - secs(t2) >= 2 && secs(t1) - secs(t2) <= 3, `${t1} → ${t2}`);
+await page.getByRole('button', { name: 'Add 15 seconds' }).click();
+const t3 = await text('.rest-time strong');
+check('10. +15s adjusts the timer', secs(t3) - secs(t2) >= 14, `${t2} → ${t3}`);
+
+// ---------------------------------------------------------------- 4
+await page.reload();
+await page.locator('.ex-title h1', { hasText: 'Bench Press' }).waitFor();
+check('4. Active workout restored after refresh (2 sets)', (await page.locator('.set-row').count()) === 2);
+check('4. Rest timer survives refresh', (await page.locator('.rest-running').count()) === 1);
+await page.getByRole('button', { name: 'Skip' }).click();
+check('10. Skip stops the timer', (await page.locator('.rest-idle').count()) === 1);
+
+await page.getByRole('button', { name: 'Finish' }).click();
+await page.getByRole('button', { name: 'Finish & save' }).click();
+await page.getByText('Recent workouts').waitFor();
+check('3. Finished workout reflected in dashboard', JSON.stringify(await stats()) === JSON.stringify(['1', '1', '2', '980 kg-reps']), (await stats()).join(' | '));
+await page.reload();
+await page.getByText('Recent workouts').waitFor();
+check('4. Saved workout persists after refresh', (await stored())?.workouts === 1 && (await stats())[0] === '1');
+await shot('05-home-with-data');
+
+// ---------------------------------------------------------------- 11
+await page.getByRole('button', { name: 'Start Workout' }).click();
+await page.getByRole('button', { name: 'Add Exercise' }).click();
+await page.locator('.picker-item', { hasText: 'Bench Press' }).click();
+await page.getByText('Last time', { exact: true }).waitFor();
+const prevSets = await page.locator('.compare-sets li').allInnerTexts();
+check('11. Comparison shows the real previous sets', prevSets.length === 2 && /60 kg × 8/.test(prevSets[0]) && /62\.5 kg × 8/.test(prevSets[1]), prevSets.join(' / '));
+check('11. Next set pre-filled from last time', (await weight.inputValue()) === '60' && (await reps.inputValue()) === '8');
+await weight.fill('65');
+await page.getByRole('button', { name: 'Complete Set 1' }).click();
+check('11. Per-set delta vs last time', /5kg/.test(await text('.set-row .set-deltas')), await text('.set-row .set-deltas'));
+await shot('06-comparison');
+await page.getByRole('button', { name: 'Add exercise' }).first().click();
+await page.getByLabel('Exercise name').fill('Squat');
+await page.keyboard.press('Enter');
+await page.locator('.ex-title h1', { hasText: 'Squat' }).waitFor();
+check('11. New exercise has no invented comparison', (await page.locator('.compare-empty').count()) === 1);
+await page.getByRole('button', { name: 'Discard workout' }).click();
+await page.getByRole('button', { name: 'Discard', exact: true }).click();
+await page.getByRole('button', { name: 'Start Workout' }).waitFor();
+check('Discarding a workout leaves saved history intact', (await stored())?.workouts === 1);
+
+// ---------------------------------------------------------------- 8
+for (const [label, p, heading] of [
+  ['Home', '/', 'Dashboard'],
+  ['Workout', '/workout', 'Workout'],
+  ['History', '/history', 'History'],
+  ['Progress', '/progress', 'Progress'],
+  ['Settings', '/settings', 'Settings'],
+]) {
+  await nav(label).click();
+  await page.locator('h1', { hasText: heading }).first().waitFor();
+  const url = new URL(page.url()).pathname;
+  const navBox = await page.locator('.bottom-nav').boundingBox();
+  check(`8. Bottom nav → ${label}`, url === p && navBox && Math.round(navBox.y + navBox.height) === vp.height, url);
+  check(`5. ${label}: no horizontal scroll`, await noHScroll());
+  const small = await smallTargets();
+  check(`5. ${label}: touch targets ≥48px`, small.length === 0, small.join('; '));
+}
+await page.goBack();
+check('8. Back button returns to previous screen', new URL(page.url()).pathname === '/progress');
+await nav('Progress').click();
+check('Progress shows chart for real data', (await page.locator('.chart svg').count()) >= 2);
+await shot('07-progress');
+
+// ---------------------------------------------------------------- 12
+await nav('History').click();
+await shot('08-history');
+await page.locator('.only-mobile .list-card').first().click();
+const [pdfDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export PDF' }).last().click()]);
+const pdfPath = path.join(OUT, pdfDl.suggestedFilename());
+await pdfDl.saveAs(pdfPath);
+const pdfHead = (await readFile(pdfPath)).subarray(0, 5).toString();
+check('12. Single-workout PDF export', pdfHead === '%PDF-', pdfDl.suggestedFilename());
+await page.keyboard.press('Escape');
+const [pdfAll] = await Promise.all([page.waitForEvent('download'), page.locator('.page-head').getByRole('button', { name: 'Export PDF' }).click()]);
+const pdfAllPath = path.join(OUT, pdfAll.suggestedFilename());
+await pdfAll.saveAs(pdfAllPath);
+check('12. Full-history PDF export', (await readFile(pdfAllPath)).subarray(0, 5).toString() === '%PDF-', pdfAll.suggestedFilename());
+
+// ---------------------------------------------------------------- 13
+await nav('Settings').click();
+const [jsonDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export backup (JSON)' }).click()]);
+const jsonPath = path.join(OUT, jsonDl.suggestedFilename());
+await jsonDl.saveAs(jsonPath);
+const backup = JSON.parse(await readFile(jsonPath, 'utf8'));
+check('13. JSON backup export', backup.format === 'gym-workout-tracker-backup' && backup.data.workouts.length === 1, jsonDl.suggestedFilename());
+await page.getByRole('button', { name: 'Erase all data' }).click();
+await page.getByRole('button', { name: 'Erase everything' }).click();
+await nav('Home').click();
+check('Erase all → back to empty dashboard', JSON.stringify(await stats()) === JSON.stringify(['0', '0', '0', '0 kg-reps']));
+await nav('Settings').click();
+await page.locator('input[type=file]').setInputFiles(jsonPath);
+await page.getByRole('button', { name: 'Merge with my data' }).click();
+await nav('Home').click();
+check('13. JSON restore brings data back', JSON.stringify(await stats()) === JSON.stringify(['1', '1', '2', '980 kg-reps']), (await stats()).join(' | '));
+
+// ---------------------------------------------------------------- 5 / 6 / 7 install
+const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();
+check(
+  'Manifest: name, short_name, standalone, portrait, start_url, colors',
+  manifest.name === 'REPX' &&
+    manifest.short_name === 'REPX' &&
+    manifest.display === 'standalone' &&
+    manifest.orientation === 'portrait' &&
+    manifest.start_url === '/' &&
+    manifest.theme_color === '#1c1f24' &&
+    manifest.background_color === '#1c1f24',
+);
+const sizes = manifest.icons.map((i) => `${i.sizes}:${i.purpose}`);
+check('Manifest icons 192 + 512 (+ maskable)', ['192x192:any', '512x512:any', '512x512:maskable'].every((s) => sizes.includes(s)), sizes.join(', '));
+for (const icon of manifest.icons) {
+  const r = await page.request.get(BASE + icon.src);
+  check(`Icon served: ${icon.src}`, r.ok() && r.headers()['content-type'] === 'image/png');
+}
+{
+  // Chrome only evaluates installability outside incognito, so use a real (temporary) profile.
+  const profile = await mkdtemp(path.join(os.tmpdir(), 'gym-e2e-'));
+  const persistent = await chromium.launchPersistentContext(profile, { channel: process.env.E2E_CHANNEL ?? 'chrome', headless: true });
+  const pp = persistent.pages()[0] ?? (await persistent.newPage());
+  await pp.goto(BASE);
+  await pp.evaluate(() => navigator.serviceWorker.ready);
+  const cdpP = await persistent.newCDPSession(pp);
+  const { installabilityErrors } = await cdpP.send('Page.getInstallabilityErrors');
+  check('5. Chrome reports the app as installable (Android/desktop)', installabilityErrors.length === 0, JSON.stringify(installabilityErrors));
+  const { url: manifestUrl, errors: manifestErrors } = await cdpP.send('Page.getAppManifest');
+  check('5. Chrome parses the manifest without errors', manifestUrl && manifestErrors.length === 0, JSON.stringify(manifestErrors));
+  await persistent.close();
+  await rm(profile, { recursive: true, force: true });
+}
+
+// Simulate Android's beforeinstallprompt to verify the Install App button.
+await page.evaluate(() => {
+  localStorage.removeItem('gym-tracker:v1:install-dismissed');
+  const ev = new Event('beforeinstallprompt', { cancelable: true });
+  ev.prompt = async () => {
+    window.__promptCalled = true;
+  };
+  ev.userChoice = Promise.resolve({ outcome: 'accepted' });
+  window.dispatchEvent(ev);
+});
+await page.getByRole('button', { name: 'Install App' }).waitFor();
+await shot('09-install-android');
+await page.getByRole('button', { name: 'Install App' }).click();
+check('5. Install App button triggers the native prompt', await page.evaluate(() => window.__promptCalled === true));
+
+// Chrome cannot emulate display-mode over CDP, so simulate what each platform reports once installed.
+for (const [platform, init, ua] of [
+  [
+    'Android/desktop (display-mode: standalone)',
+    () => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q) => (q.includes('display-mode: standalone') ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : real(q));
+    },
+    ANDROID_UA,
+  ],
+  ['iPhone (navigator.standalone)', () => Object.defineProperty(navigator, 'standalone', { get: () => true }), IPHONE_UA],
+]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: ua });
+  await ctx.addInitScript(init);
+  const sp = await ctx.newPage();
+  await sp.goto(BASE);
+  await sp.getByText('Ready to get stronger?').waitFor();
+  await sp.evaluate(() => {
+    const ev = new Event('beforeinstallprompt', { cancelable: true });
+    ev.prompt = async () => {};
+    ev.userChoice = Promise.resolve({ outcome: 'dismissed' });
+    window.dispatchEvent(ev);
+  });
+  check(`7. Installed on ${platform}: no install prompt`, (await sp.locator('.install-card').count()) === 0);
+  await sp.locator('.bottom-nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  check(`7. Installed on ${platform}: Settings says "Installed"`, (await sp.getByText('Installed.', { exact: false }).count()) === 1);
+  await ctx.close();
+}
+
+const ios = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: IPHONE_UA });
+const ip = await ios.newPage();
+await ip.goto(BASE);
+await ip.getByRole('button', { name: 'How to install' }).click();
+const guide = await ip.locator('.steps').innerText();
+check(
+  '6. iPhone Add to Home Screen guide (Safari → Share → Add to Home Screen → Add)',
+  /Safari/.test(guide) && /Share/.test(guide) && /Add to Home Screen/.test(guide) && /Tap Add/.test(guide),
+);
+await ip.waitForTimeout(400); // let the sheet finish sliding in
+await shot('10-ios-guide', ip);
+const head = await ip.evaluate(() => ({
+  capable: document.querySelector('meta[name=apple-mobile-web-app-capable]')?.content,
+  touch: document.querySelector('link[rel=apple-touch-icon]')?.href,
+  splash: document.querySelectorAll('link[rel=apple-touch-startup-image]').length,
+  viewport: document.querySelector('meta[name=viewport]')?.content,
+}));
+check('6. iOS standalone meta + touch icon + launch images', head.capable === 'yes' && head.touch && head.splash >= 10 && /viewport-fit=cover/.test(head.viewport), `${head.splash} launch images`);
+check('6. apple-touch-icon served', (await ip.request.get(head.touch)).ok());
+await ios.close();
+
+// ---------------------------------------------------------------- 14 offline
+await nav('Home').click();
+await page.evaluate(() => navigator.serviceWorker.ready);
+await page.reload();
+const controlled = await page.evaluate(() => !!navigator.serviceWorker.controller);
+await phone.setOffline(true);
+await page.goto(`${BASE}/history`);
+await page.locator('h1', { hasText: 'History' }).waitFor();
+check('14. App loads offline (deep link /history)', controlled && (await page.locator('.list-card').count()) >= 1);
+await nav('Workout').click();
+await page.getByRole('button', { name: 'Start Workout' }).click();
+await page.getByRole('button', { name: 'Add Exercise' }).click();
+await page.getByLabel('Exercise name').fill('Deadlift');
+await page.keyboard.press('Enter');
+await weight.fill('100');
+await reps.fill('5');
+await page.getByRole('button', { name: 'Complete Set 1' }).click();
+await page.getByRole('button', { name: 'Finish' }).click();
+await page.getByRole('button', { name: 'Finish & save' }).click();
+await page.getByText('Recent workouts').waitFor();
+check('14. Full workout logged while offline', (await stored())?.workouts === 2 && (await stats())[0] === '2');
+await nav('History').click();
+await page.locator('.only-mobile .list-card').first().click();
+const [offlinePdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export PDF' }).last().click()]);
+check('14. PDF export works offline', !!offlinePdf.suggestedFilename());
+await page.keyboard.press('Escape');
+await phone.setOffline(false);
+
+// ---------------------------------------------------------------- 15 desktop
+const backupNow = await page.evaluate(() => localStorage.getItem('gym-tracker:v1:data'));
+const desk = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const dp = await desk.newPage();
+await dp.goto(BASE);
+await dp.evaluate((d) => localStorage.setItem('gym-tracker:v1:data', d), backupNow);
+await dp.reload();
+await dp.getByText('Recent workouts').waitFor();
+check('15. Desktop: sidebar visible, bottom nav hidden', (await dp.locator('.sidebar').isVisible()) && !(await dp.locator('.bottom-nav').isVisible()));
+await shot('11-desktop-home', dp);
+await dp.locator('.sidebar').getByRole('button', { name: 'History' }).click();
+check('15. Desktop: history table', await dp.locator('table.table').isVisible());
+await shot('12-desktop-history', dp);
+await dp.locator('.sidebar').getByRole('button', { name: 'Progress' }).click();
+check('15. Desktop: progress charts', (await dp.locator('.chart svg').count()) >= 2);
+await shot('13-desktop-progress', dp);
+await dp.locator('.sidebar').getByRole('button', { name: 'Workout' }).click();
+await dp.getByRole('button', { name: 'Start Workout' }).click();
+await dp.getByRole('button', { name: 'Add Exercise' }).click();
+await dp.locator('.picker-item', { hasText: 'Bench Press' }).click();
+await dp.getByText('Last time', { exact: true }).waitFor();
+check('15. Desktop: two-column workout with comparison panel', (await dp.locator('.workout-grid .workout-col').count()) === 2);
+check('15. Desktop: no horizontal scroll', await noHScroll(dp));
+await shot('14-desktop-workout', dp);
+await desk.close();
+
+check('No console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+await browser.close();
+await new Promise((r) => server.httpServer.close(r));
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed. Screenshots in ${OUT}`);
+process.exit(failed.length ? 1 : 0);

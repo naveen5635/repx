@@ -1,0 +1,141 @@
+import type { AppData, Exercise, SetEntry, Workout } from '../types';
+import { DEFAULT_SETTINGS } from './storage';
+
+export const BACKUP_FORMAT = 'gym-workout-tracker-backup';
+
+export interface BackupFile {
+  format: typeof BACKUP_FORMAT;
+  version: 1;
+  exportedAt: string;
+  data: AppData;
+}
+
+export function makeBackup(data: AppData): BackupFile {
+  return { format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), data };
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v: unknown): v is string => typeof v === 'string';
+
+function cleanSet(v: unknown): SetEntry | null {
+  const s = v as Partial<SetEntry>;
+  if (!s || !isStr(s.id) || !isNum(s.weight) || !isNum(s.reps)) return null;
+  return { id: s.id, weight: s.weight, reps: s.reps, completedAt: isNum(s.completedAt) ? s.completedAt : 0 };
+}
+
+function cleanWorkout(v: unknown): Workout | null {
+  const w = v as Partial<Workout>;
+  if (!w || !isStr(w.id) || !isNum(w.startedAt) || !Array.isArray(w.exercises)) return null;
+  return {
+    id: w.id,
+    name: isStr(w.name) ? w.name : 'Workout',
+    startedAt: w.startedAt,
+    finishedAt: isNum(w.finishedAt) ? w.finishedAt : w.startedAt,
+    exercises: w.exercises
+      .filter((e) => e && isStr(e.id) && isStr(e.exerciseId) && Array.isArray(e.sets))
+      .map((e) => ({ id: e.id, exerciseId: e.exerciseId, sets: e.sets.map(cleanSet).filter((s): s is SetEntry => !!s) })),
+  };
+}
+
+export type ParseResult = { ok: true; data: AppData } | { ok: false; error: string };
+
+/** Validates an imported backup file. Accepts the wrapped format or a raw AppData object. */
+export function parseBackup(text: string): ParseResult {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'This file is not valid JSON.' };
+  }
+  const wrapped = json as Partial<BackupFile>;
+  const raw = (wrapped && wrapped.format === BACKUP_FORMAT ? wrapped.data : json) as Partial<AppData> | undefined;
+  if (!raw || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
+    return { ok: false, error: 'This file is not a REPX backup.' };
+  }
+  const exercises: Exercise[] = raw.exercises
+    .filter((e) => e && isStr(e.id) && isStr(e.name))
+    .map((e) => ({ id: e.id, name: e.name, createdAt: isNum(e.createdAt) ? e.createdAt : 0 }));
+  const workouts = raw.workouts.map(cleanWorkout).filter((w): w is Workout => !!w);
+  return {
+    ok: true,
+    data: { schemaVersion: 1, exercises, workouts, settings: { ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) } },
+  };
+}
+
+/**
+ * Adds imported records to the existing ones; nothing existing is removed.
+ * Exercises with the same name (case-insensitive) are treated as the same exercise.
+ */
+export function mergeData(current: AppData, incoming: AppData): { data: AppData; addedWorkouts: number; addedExercises: number } {
+  const exercises = [...current.exercises];
+  const byName = new Map(exercises.map((e) => [e.name.trim().toLowerCase(), e.id]));
+  const byId = new Set(exercises.map((e) => e.id));
+  const idMap = new Map<string, string>();
+  let addedExercises = 0;
+  for (const e of incoming.exercises) {
+    const existing = byName.get(e.name.trim().toLowerCase());
+    if (existing) {
+      idMap.set(e.id, existing);
+    } else if (!byId.has(e.id)) {
+      exercises.push(e);
+      byId.add(e.id);
+      byName.set(e.name.trim().toLowerCase(), e.id);
+      idMap.set(e.id, e.id);
+      addedExercises++;
+    } else {
+      idMap.set(e.id, e.id);
+    }
+  }
+  const workoutIds = new Set(current.workouts.map((w) => w.id));
+  const workouts = [...current.workouts];
+  let addedWorkouts = 0;
+  for (const w of incoming.workouts) {
+    if (workoutIds.has(w.id)) continue;
+    workouts.push({ ...w, exercises: w.exercises.map((we) => ({ ...we, exerciseId: idMap.get(we.exerciseId) ?? we.exerciseId })) });
+    addedWorkouts++;
+  }
+  return { data: { ...current, exercises, workouts }, addedWorkouts, addedExercises };
+}
+
+export function isIOS(): boolean {
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+export function isStandalone(): boolean {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.matchMedia?.('(display-mode: fullscreen)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+/**
+ * Saves a file. Installed iOS apps cannot follow download links reliably,
+ * so the share sheet is used there ("Save to Files").
+ */
+export async function saveFile(blob: Blob, filename: string): Promise<void> {
+  const file = new File([blob], filename, { type: blob.type });
+  if (isIOS() && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function dateStamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
