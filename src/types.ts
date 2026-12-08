@@ -2,6 +2,19 @@ export interface Exercise {
   id: string;
   name: string;
   createdAt: number;
+  /** Links to the bundled exercise library (instructions + animation). */
+  catalogId?: string;
+}
+
+export type BodyMetric = 'weight' | 'chest' | 'arms' | 'upperBelly' | 'belly' | 'waist' | 'quads';
+
+/** One day's body measurements. Weight in kg, everything else in inches. */
+export interface Measurement {
+  id: string;
+  /** Local calendar date, YYYY-MM-DD. One entry per date. */
+  date: string;
+  createdAt: number;
+  values: Partial<Record<BodyMetric, number>>;
 }
 
 export interface SetEntry {
@@ -55,7 +68,8 @@ export interface AppData {
   schemaVersion: 1;
   exercises: Exercise[];
   workouts: Workout[];
+  measurements: Measurement[];
   settings: Settings;
 }
 
-export type Route = 'home' | 'workout' | 'history' | 'progress' | 'settings';
+export type Route = 'home' | 'workout' | 'history' | 'progress' | 'body' | 'library' | 'settings';

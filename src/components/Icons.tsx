@@ -158,3 +158,20 @@ export const ArrowDown = (p: P) => (
     <path d="m6 9 6 6 6-6" />
   </Svg>
 );
+export const RulerIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4z" />
+    <path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2" />
+  </Svg>
+);
+export const BookIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z" />
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19M9 7h6" />
+  </Svg>
+);
+export const PlayIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="m7 4 13 8-13 8z" />
+  </Svg>
+);

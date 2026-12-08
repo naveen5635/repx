@@ -3,6 +3,7 @@ import { autoTable } from 'jspdf-autotable';
 import type { AppData, Workout } from '../types';
 import { byNewest, fmtDate, fmtDuration, fmtNum, fmtTime, fmtVolume, totals, workoutSetCount, workoutVolume } from './stats';
 import { dateStamp, saveFile } from './backup';
+import { METRICS, dateToTs } from './body';
 
 const ACCENT: [number, number, number] = [28, 31, 36];
 const MUTED: [number, number, number] = [110, 116, 125];
@@ -85,6 +86,29 @@ export async function exportHistoryPdf(data: AppData): Promise<void> {
     doc.text('No workouts recorded yet.', 14, y);
   }
   for (const w of workouts) y = addWorkout(doc, w, names, y);
+
+  if (data.measurements.length) {
+    if (y > 240) {
+      doc.addPage();
+      y = 18;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(...ACCENT);
+    doc.text('Body measurements', 14, y);
+    autoTable(doc, {
+      startY: y + 4,
+      head: [['Date', ...METRICS.map((m) => `${m.label} (${m.unit})`)]],
+      body: [...data.measurements]
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map((m) => [fmtDate(dateToTs(m.date)), ...METRICS.map((d) => (m.values[d.key] !== undefined ? fmtNum(m.values[d.key]!) : '-'))]),
+      theme: 'striped',
+      styles: { fontSize: 8, cellPadding: 1.6, halign: 'right' },
+      columnStyles: { 0: { halign: 'left' } },
+      headStyles: { fillColor: ACCENT, textColor: [255, 255, 255], halign: 'center' },
+      margin: { left: 14, right: 14 },
+    });
+  }
   await saveFile(doc.output('blob'), `repx-workouts-${dateStamp()}.pdf`);
 }
 

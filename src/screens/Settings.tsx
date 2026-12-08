@@ -214,7 +214,7 @@ function DataSection() {
     <section className="card settings-group">
       <h2 className="card-title">Data & backup</h2>
       <p className="muted small">
-        {data.workouts.length} workouts · {data.exercises.length} exercises saved on this device.
+        {data.workouts.length} workouts · {data.exercises.length} exercises · {data.measurements.length} body measurement entries saved on this device.
       </p>
       <div className="btn-stack">
         <button className="btn btn-ghost btn-block" onClick={exportJson}>
@@ -236,7 +236,7 @@ function DataSection() {
             title: 'Erase all data?',
             message: (
               <>
-                This permanently deletes <strong>{data.workouts.length} workouts</strong>, your exercise list{active ? ', the workout in progress' : ''} and settings from this device.
+                This permanently deletes <strong>{data.workouts.length} workouts</strong>, {data.measurements.length} body measurement entries, your exercise list{active ? ', the workout in progress' : ''} and settings from this device.
                 It cannot be undone. Export a backup first if you might need it.
               </>
             ),
@@ -255,7 +255,8 @@ function DataSection() {
       {pending && (
         <Sheet title="Restore backup" onClose={() => setPending(null)}>
           <p>
-            This backup contains <strong>{pending.workouts.length} workouts</strong> and <strong>{pending.exercises.length} exercises</strong>
+            This backup contains <strong>{pending.workouts.length} workouts</strong>, <strong>{pending.exercises.length} exercises</strong> and{' '}
+            <strong>{pending.measurements.length} body measurement entries</strong>
             {pending.workouts.length
               ? ` (${fmtDate(Math.min(...pending.workouts.map((w) => w.startedAt)))} to ${fmtDate(Math.max(...pending.workouts.map((w) => w.startedAt)))})`
               : ''}
@@ -268,7 +269,7 @@ function DataSection() {
                 const res = mergeData(data, pending);
                 replaceAllData(res.data);
                 setPending(null);
-                notify(`Added ${res.addedWorkouts} workouts and ${res.addedExercises} exercises.`);
+                notify(`Added ${res.addedWorkouts} workouts, ${res.addedExercises} exercises and ${res.addedMeasurements} measurement entries.`);
               }}
             >
               Merge with my data

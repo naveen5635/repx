@@ -49,6 +49,13 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
+            // Exercise library animation frames (~24 MB in total): cached as they are viewed, so
+            // any exercise opened once keeps working offline.
+            urlPattern: ({ url }) => url.pathname.startsWith('/exercise-media/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'exercise-media', expiration: { maxEntries: 1000 } },
+          },
+          {
             urlPattern: ({ url }) => url.pathname.startsWith('/splash/'),
             handler: 'CacheFirst',
             options: { cacheName: 'splash-screens', expiration: { maxEntries: 30 } },

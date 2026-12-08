@@ -23,7 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** A brand-new install starts completely empty: no seeded exercises, workouts or sets. */
 export function emptyData(): AppData {
-  return { schemaVersion: 1, exercises: [], workouts: [], settings: { ...DEFAULT_SETTINGS } };
+  return { schemaVersion: 1, exercises: [], workouts: [], measurements: [], settings: { ...DEFAULT_SETTINGS } };
 }
 
 export type StorageProblem =
@@ -138,7 +138,12 @@ export function loadAll(): LoadResult {
       /* handled below */
     }
     if (isAppData(parsed)) {
-      data = { ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings } };
+      data = {
+        ...parsed,
+        // Data saved before body tracking existed has no measurements list.
+        measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
+        settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
+      };
     } else {
       const backupKey = quarantine(raw);
       problem = { kind: 'recovered-corrupt', backupKey };

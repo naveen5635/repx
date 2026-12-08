@@ -9,6 +9,27 @@ import { WorkoutScreen } from './screens/Workout';
 import { History, WorkoutDetail } from './screens/History';
 import { Progress } from './screens/Progress';
 import { SettingsScreen } from './screens/Settings';
+import { Body } from './screens/Body';
+import { Library } from './screens/Library';
+import type { Route } from './types';
+
+/** Switches between strength progress and body measurements. */
+function ProgressTabs({ route, navigate }: { route: Route; navigate: (r: Route) => void }) {
+  return (
+    <div className="segmented tabs-top" role="tablist" aria-label="Progress type">
+      {(
+        [
+          ['progress', 'Strength'],
+          ['body', 'Body'],
+        ] as const
+      ).map(([r, label]) => (
+        <button key={r} role="tab" aria-selected={route === r} className={route === r ? 'is-active' : ''} onClick={() => navigate(r)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function Shell() {
   const { route, navigate } = useRouter();
@@ -24,7 +45,10 @@ function Shell() {
           {route === 'home' && <Home navigate={navigate} onOpenWorkout={setDetailId} />}
           {route === 'workout' && <WorkoutScreen navigate={navigate} />}
           {route === 'history' && <History navigate={navigate} onOpenWorkout={setDetailId} />}
+          {(route === 'progress' || route === 'body') && <ProgressTabs route={route} navigate={navigate} />}
           {route === 'progress' && <Progress />}
+          {route === 'body' && <Body />}
+          {route === 'library' && <Library navigate={navigate} />}
           {route === 'settings' && <SettingsScreen />}
         </div>
       </main>

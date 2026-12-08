@@ -4,7 +4,9 @@ import { useStore } from '../lib/store';
 import { fmtDate, fmtNum, parseNum, previousPerformance, suggestDraft, type PreviousPerformance } from '../lib/stats';
 import { EmptyState, Sheet, Stepper, useConfirm } from '../components/ui';
 import { RestTimer, unlockAudio, useWakeLock } from '../components/RestTimer';
-import { ArrowDown, ArrowUp, CheckIcon, ChevronLeft, ChevronRight, DumbbellIcon, EditIcon, FlagIcon, PlusIcon, TrashIcon } from '../components/Icons';
+import { ArrowDown, ArrowUp, CheckIcon, ChevronLeft, ChevronRight, DumbbellIcon, EditIcon, FlagIcon, PlayIcon, PlusIcon, TrashIcon } from '../components/Icons';
+import { findByName, searchLibrary, titleCase, useLibrary, type LibraryExercise } from '../lib/library';
+import { ExerciseInfoSheet, LibraryThumb } from '../components/ExerciseInfo';
 
 export function WorkoutScreen({ navigate }: { navigate: (r: Route) => void }) {
   const { active } = useStore();
@@ -72,6 +74,8 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
   const { active, data, setCurrentIndex, setDraft, completeSet, deleteSet, removeExerciseFromActive, finishWorkout, discardWorkout, renameActive, notify } = store;
   const confirm = useConfirm();
   const [picker, setPicker] = useState(false);
+  const [howTo, setHowTo] = useState<LibraryExercise | null>(null);
+  const library = useLibrary();
   const [editingName, setEditingName] = useState(false);
   const elapsed = useElapsed(active!.startedAt);
   useWakeLock(data.settings.keepAwake);
@@ -85,6 +89,10 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
   );
   const draft = current ? (a.drafts[current.id] ?? suggestDraft(current, previous)) : { weight: '', reps: '' };
   const totalSets = a.exercises.reduce((n, e) => n + e.sets.length, 0);
+  // Exercises picked from the library are linked by id; custom ones still match when the name is identical.
+  const currentEx = current ? data.exercises.find((e) => e.id === current.exerciseId) : undefined;
+  const libEntry =
+    library && currentEx ? (library.find((l) => l.id === currentEx.catalogId) ?? findByName(library, currentEx.name)) : undefined;
 
   const onComplete = () => {
     if (!current) return;
@@ -213,6 +221,11 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
                 <span className="muted small">
                   Exercise {a.currentIndex + 1} of {a.exercises.length}
                 </span>
+                {libEntry && (
+                  <button className="howto-btn" onClick={() => setHowTo(libEntry)}>
+                    <PlayIcon size={14} /> How to do it
+                  </button>
+                )}
               </div>
               <button
                 className="icon-btn big"
@@ -325,6 +338,7 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
       )}
 
       {picker && <ExercisePicker onClose={() => setPicker(false)} />}
+      {howTo && <ExerciseInfoSheet exercise={howTo} onClose={() => setHowTo(null)} />}
     </div>
   );
 }
@@ -422,6 +436,13 @@ function ExercisePicker({ onClose }: { onClose: () => void }) {
     .filter((e) => !query || e.name.toLowerCase().includes(query))
     .sort((x, y) => (lastUsed.get(y.id) ?? 0) - (lastUsed.get(x.id) ?? 0) || x.name.localeCompare(y.name));
   const exact = data.exercises.some((e) => e.name.toLowerCase() === query);
+  const library = useLibrary();
+  const mine = new Set(data.exercises.flatMap((e) => [e.catalogId, e.name.toLowerCase()]));
+  const libResults =
+    library && query.length >= 2
+      ? searchLibrary(library, { query }).filter((l) => !mine.has(l.id) && !mine.has(l.name.toLowerCase())).slice(0, 25)
+      : [];
+  const libExact = library && query ? findByName(library, query) : undefined;
 
   const add = (id: string) => {
     addExerciseToActive(id);
@@ -429,8 +450,10 @@ function ExercisePicker({ onClose }: { onClose: () => void }) {
   };
   const create = () => {
     if (!q.trim()) return;
-    add(createExercise(q).id);
+    // A typed name that matches the library gets its instructions and animation.
+    add(createExercise(libExact?.name ?? q, libExact?.id).id);
   };
+  const addFromLibrary = (l: LibraryExercise) => add(createExercise(l.name, l.id).id);
 
   return (
     <Sheet title="Add exercise" onClose={onClose}>
@@ -445,18 +468,23 @@ function ExercisePicker({ onClose }: { onClose: () => void }) {
         onKeyDown={(e) => {
           if (e.key !== 'Enter') return;
           if (list.length === 1 && query) add(list[0].id);
+          else if (!exact && libExact) addFromLibrary(libExact);
           else if (!exact) create();
+          else if (libResults.length === 1) addFromLibrary(libResults[0]);
         }}
         aria-label="Exercise name"
       />
-      {q.trim() && !exact && (
-        <button className="btn btn-primary btn-block picker-create" onClick={create}>
-          <PlusIcon size={20} /> Create “{q.trim()}”
+      {q.trim() && !exact && !libExact && (
+        <button className="btn btn-ghost btn-block picker-create" onClick={create}>
+          <PlusIcon size={20} /> Create custom “{q.trim()}”
         </button>
       )}
       {data.exercises.length === 0 && !q.trim() && (
-        <p className="muted picker-hint">Your exercise list is empty. Type a name above to create your first exercise.</p>
+        <p className="muted picker-hint">
+          Your exercise list is empty. Type to search {library ? library.length : 'hundreds of'} exercises in the library, or create your own.
+        </p>
       )}
+      {list.length > 0 && <h3 className="picker-section">My exercises</h3>}
       <ul className="picker-list">
         {list.map((e) => (
           <li key={e.id}>
@@ -471,6 +499,27 @@ function ExercisePicker({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
+      {libResults.length > 0 && (
+        <>
+          <h3 className="picker-section">From the exercise library</h3>
+          <ul className="picker-list">
+            {libResults.map((l) => (
+              <li key={l.id}>
+                <button className="picker-item lib" onClick={() => addFromLibrary(l)}>
+                  <LibraryThumb exercise={l} />
+                  <span className="grow min0">
+                    <span className="block truncate">{l.name}</span>
+                    <span className="muted small block truncate">
+                      {[l.primary.map(titleCase).join(', '), l.equipment && titleCase(l.equipment)].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <PlusIcon size={18} className="muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Sheet>
   );
 }

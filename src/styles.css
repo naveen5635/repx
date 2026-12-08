@@ -1637,3 +1637,381 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================ Shortcuts & tabs */
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.quick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  text-align: left;
+  color: var(--text);
+}
+.quick > svg {
+  flex: none;
+  color: var(--accent);
+}
+.quick > span {
+  min-width: 0;
+}
+.quick:active {
+  background: var(--surface-2);
+}
+.tabs-top {
+  max-width: 1200px;
+  margin: 0 auto 4px;
+}
+.section-title {
+  font-size: 1rem;
+  margin: 4px 0 10px;
+}
+
+/* ============================================================ Exercise library */
+.lib-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lib-selects {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.lib-list {
+  display: flex;
+  flex-direction: column;
+}
+.lib-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.lib-item:active {
+  background: var(--surface);
+}
+.lib-thumb {
+  flex: none;
+  width: 72px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+.lib-thumb-empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.credit {
+  margin-top: 12px;
+}
+
+.exanim {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface-2);
+  padding: 0;
+}
+.exanim img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The end-position frame fades in and out over the start frame: a looping "how to" animation. */
+.exanim.two.is-ready .exanim-b {
+  animation: exanim-frame 2.4s ease-in-out infinite;
+}
+.exanim .exanim-b {
+  opacity: 0;
+}
+.exanim.is-paused .exanim-b {
+  animation-play-state: paused;
+}
+@keyframes exanim-frame {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  45%,
+  80% {
+    opacity: 1;
+  }
+  95%,
+  100% {
+    opacity: 0;
+  }
+}
+.exanim-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.exanim-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted);
+  text-align: center;
+  padding: 16px;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.tag {
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.muscles {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.muscles div {
+  display: flex;
+  gap: 8px;
+}
+.muscles dt {
+  flex: none;
+  width: 84px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.muscles dd {
+  margin: 0;
+  font-weight: 600;
+}
+.howto-title {
+  margin: 16px 0 10px;
+}
+.howto {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.howto li {
+  display: flex;
+  gap: 12px;
+  line-height: 1.5;
+}
+.step-num.sm {
+  width: 26px;
+  height: 26px;
+  font-size: 0.8rem;
+}
+.howto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px;
+  margin-top: 6px;
+  border-radius: 24px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.picker-section {
+  margin: 16px 0 4px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.picker-item.lib {
+  min-height: 64px;
+}
+.picker-item.lib .lib-thumb {
+  width: 60px;
+  height: 40px;
+}
+
+/* ============================================================ Body measurements */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.metric-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 96px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+}
+.metric-tile.is-active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.metric-tile:disabled {
+  opacity: 0.5;
+}
+.metric-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.metric-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.delta.neutral {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.entry-card {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 14px;
+}
+.entry-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 0;
+  text-align: left;
+}
+.entry-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.entry-chevron {
+  display: none;
+}
+.measure-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.measure-field .field-label .unit {
+  font-weight: 400;
+}
+.input-unit {
+  position: relative;
+}
+.input-unit .text-input {
+  padding-right: 44px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.unit-suffix {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+input[type='date'].text-input {
+  color-scheme: dark;
+  font-weight: 600;
+}
+.form-note {
+  margin: -4px 0 12px;
+}
+.form-error {
+  margin-top: 4px;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .metric-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .lib-filters {
+    flex-direction: row;
+  }
+  .lib-filters .text-input {
+    flex: 1.4;
+  }
+  .lib-selects {
+    flex: 1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .lib-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .lib-item:hover {
+    background: var(--surface);
+  }
+  .metric-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .entry-card:hover {
+    background: var(--surface-2);
+  }
+}
+
+/* Reduced motion: show the start and end positions side by side instead of animating. */
+@media (prefers-reduced-motion: reduce) {
+  .exanim.two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    aspect-ratio: 3 / 1;
+  }
+  .exanim.two img {
+    position: static;
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .exanim-badge {
+    display: none;
+  }
+}
+.ex-title .howto-btn {
+  display: flex;
+  width: fit-content;
+  margin: 6px auto 0;
+}

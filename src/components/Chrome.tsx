@@ -4,7 +4,7 @@ import type { Route } from '../types';
 import { useStore } from '../lib/store';
 import { describeProblem } from '../lib/storage';
 import { useInstall } from '../lib/install';
-import { AddSquareIcon, ChartIcon, CloseIcon, DownloadIcon, DumbbellIcon, HistoryIcon, HomeIcon, SettingsIcon, ShareIcon, WarningIcon } from './Icons';
+import { AddSquareIcon, BookIcon, ChartIcon, CloseIcon, DownloadIcon, DumbbellIcon, HistoryIcon, HomeIcon, RulerIcon, SettingsIcon, ShareIcon, WarningIcon } from './Icons';
 import { Sheet } from './ui';
 
 const NAV: { route: Route; label: string; Icon: typeof HomeIcon }[] = [
@@ -15,13 +15,21 @@ const NAV: { route: Route; label: string; Icon: typeof HomeIcon }[] = [
   { route: 'settings', label: 'Settings', Icon: SettingsIcon },
 ];
 
+/** Screens without their own tab highlight the tab they belong to. */
+const TAB_FOR: Partial<Record<Route, Route>> = { body: 'progress', library: 'workout' };
+const SIDE_EXTRA: { route: Route; label: string; Icon: typeof HomeIcon; after: Route }[] = [
+  { route: 'library', label: 'Exercise library', Icon: BookIcon, after: 'workout' },
+  { route: 'body', label: 'Body', Icon: RulerIcon, after: 'progress' },
+];
+
 interface NavProps {
   route: Route;
   navigate: (r: Route) => void;
 }
 
-export function BottomNav({ route, navigate }: NavProps) {
+export function BottomNav({ route: current, navigate }: NavProps) {
   const { active } = useStore();
+  const route = TAB_FOR[current] ?? current;
   return (
     <nav className="bottom-nav" aria-label="Main">
       {NAV.map(({ route: r, label, Icon }) => (
@@ -51,7 +59,7 @@ export function Sidebar({ route, navigate }: NavProps) {
         <span>REPX</span>
       </div>
       <nav aria-label="Main">
-        {NAV.map(({ route: r, label, Icon }) => (
+        {NAV.flatMap((n) => [n, ...SIDE_EXTRA.filter((x) => x.after === n.route)]).map(({ route: r, label, Icon }) => (
           <button
             key={r}
             className={`side-item${route === r ? ' is-active' : ''}`}

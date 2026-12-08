@@ -6,6 +6,8 @@ const PATHS: Record<Route, string> = {
   workout: '/workout',
   history: '/history',
   progress: '/progress',
+  body: '/body',
+  library: '/exercises',
   settings: '/settings',
 };
 

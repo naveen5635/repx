@@ -34,7 +34,14 @@ const phone = await browser.newContext({
 const page = await phone.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('console', (m) => {
+  if (m.type() !== 'error') return;
+  const url = m.location()?.url ?? '';
+  // Library photos that were never viewed are not cached, so they cannot load offline; the app shows a placeholder.
+  if (/Failed to load resource/.test(m.text()) && url.includes('/exercise-media/')) return (expectedOffline404s += 1);
+  errors.push(`${m.text()} ${url}`);
+});
+let expectedOffline404s = 0;
 
 const shot = (name, p = page) => p.screenshot({ path: path.join(OUT, `${name}.png`) });
 const text = (sel, p = page) => p.locator(sel).innerText();
@@ -88,7 +95,7 @@ await page.getByRole('button', { name: 'Add Exercise' }).click();
 await page.getByText('Your exercise list is empty.', { exact: false }).waitFor();
 await shot('03-picker-empty');
 await page.getByLabel('Exercise name').fill('Bench Press');
-await page.getByRole('button', { name: /Create “Bench Press”/ }).click();
+await page.getByRole('button', { name: /Create custom “Bench Press”/ }).click();
 await page.locator('.ex-title h1', { hasText: 'Bench Press' }).waitFor();
 check(
   '11. No previous workout → honest empty comparison',
@@ -210,6 +217,56 @@ const pdfAllPath = path.join(OUT, pdfAll.suggestedFilename());
 await pdfAll.saveAs(pdfAllPath);
 check('12. Full-history PDF export', (await readFile(pdfAllPath)).subarray(0, 5).toString() === '%PDF-', pdfAll.suggestedFilename());
 
+// ---------------------------------------------------------------- Body measurements
+const isoDaysAgo = (n) => {
+  const d = new Date(Date.now() - n * 864e5);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+await nav('Progress').click();
+await page.getByRole('tab', { name: 'Body' }).click();
+await page.getByText('No measurements recorded yet.').waitFor();
+check('Body: starts empty, Progress tab stays highlighted', new URL(page.url()).pathname === '/body' && (await nav('Progress').getAttribute('aria-current')) === 'page');
+await page.getByRole('button', { name: 'Log first measurements' }).click();
+const sheet = page.locator('.panel');
+await sheet.locator('input[type=date]').fill(isoDaysAgo(7));
+const metricInput = (key) => sheet.locator(`.measure-field[data-metric=${key}] input`);
+check('Body: all 7 measurements offered', (await sheet.locator('.measure-field').count()) === 7);
+check(
+  'Body: inches for body parts, kg for weight',
+  /inches/.test(await sheet.locator('.measure-field[data-metric=chest]').innerText()) && /kg/.test(await sheet.locator('.measure-field[data-metric=weight]').innerText()),
+);
+check('Body: decimal keypad for measurements', (await metricInput('chest').getAttribute('inputmode')) === 'decimal');
+await metricInput('weight').fill('80');
+await metricInput('chest').fill('40');
+await metricInput('arms').fill('14.5');
+await metricInput('upperBelly').fill('35');
+await metricInput('belly').fill('36');
+await metricInput('waist').fill('34');
+await metricInput('quads').fill('23');
+await shot('15-body-form');
+await sheet.getByRole('button', { name: 'Save' }).click();
+await page.locator('.metric-tile', { hasText: 'Weight' }).waitFor();
+await page.getByRole('button', { name: 'Log measurements' }).click();
+check('Body: date defaults to today', (await sheet.locator('input[type=date]').inputValue()) === isoDaysAgo(0));
+await metricInput('weight').fill('79.5');
+await metricInput('waist').fill('33.25');
+await sheet.getByRole('button', { name: 'Save' }).click();
+await page.locator('.entry-card').nth(1).waitFor();
+const weightTile = await page.locator('.metric-tile', { hasText: 'Weight' }).innerText();
+const waistTile = await page.locator('.metric-tile', { hasText: 'Waist' }).innerText();
+check('Body: latest values + change since last entry', /79\.5 kg/.test(weightTile) && /0\.5 kg/.test(weightTile) && /33\.25 in/.test(waistTile) && /0\.75 in/.test(waistTile), `${weightTile.replace(/\s+/g, ' ')} | ${waistTile.replace(/\s+/g, ' ')}`);
+check('Body: chart drawn', (await page.locator('.chart svg').count()) === 1);
+check('Body: no horizontal scroll', await noHScroll());
+const smallBody = await smallTargets();
+check('Body: touch targets ≥48px', smallBody.length === 0, smallBody.join('; '));
+await shot('16-body');
+await page.reload();
+await page.locator('.entry-card').nth(1).waitFor();
+check('Body: entries persist after refresh', (await page.locator('.entry-card').count()) === 2);
+await page.locator('.entry-card').nth(1).locator('.entry-main').click();
+check('Body: tapping an entry edits that date', (await sheet.locator('input[type=date]').inputValue()) === isoDaysAgo(7) && (await metricInput('chest').inputValue()) === '40');
+await page.keyboard.press('Escape');
+
 // ---------------------------------------------------------------- 13
 await nav('Settings').click();
 const [jsonDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export backup (JSON)' }).click()]);
@@ -225,6 +282,7 @@ await nav('Settings').click();
 await page.locator('input[type=file]').setInputFiles(jsonPath);
 await page.getByRole('button', { name: 'Merge with my data' }).click();
 await nav('Home').click();
+check('13. JSON backup + restore includes body measurements', backup.data.measurements?.length === 2 && (await page.evaluate(() => JSON.parse(localStorage.getItem('gym-tracker:v1:data')).measurements.length)) === 2);
 check('13. JSON restore brings data back', JSON.stringify(await stats()) === JSON.stringify(['1', '1', '2', '980 kg-reps']), (await stats()).join(' | '));
 
 // ---------------------------------------------------------------- 5 / 6 / 7 install
@@ -380,7 +438,64 @@ check('15. Desktop: no horizontal scroll', await noHScroll(dp));
 await shot('14-desktop-workout', dp);
 await desk.close();
 
+// ---------------------------------------------------------------- Exercise library
+const lib = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: ANDROID_UA });
+const lp = await lib.newPage();
+lp.on('pageerror', (e) => errors.push(e.message));
+await lp.goto(BASE);
+await lp.getByText('Ready to get stronger?').waitFor();
+check('Library does not seed "My exercises" or stats', JSON.stringify(await stats(lp)) === JSON.stringify(['0', '0', '0', '0 kg-reps']));
+await lp.getByRole('button', { name: /Exercise library/ }).click();
+await lp.getByText('880 exercises', { exact: true }).waitFor();
+check('Library: 880 open-source exercises', true);
+await lp.getByLabel('Search exercises').fill('barbell deadlift');
+await lp.locator('.lib-item').first().waitFor();
+check('Library: search ranks exact name first', (await lp.locator('.lib-item strong').first().innerText()) === 'Barbell Deadlift');
+await lp.getByLabel('Muscle').selectOption('hamstrings');
+check('Library: muscle filter', (await lp.locator('.lib-item').count()) >= 1);
+await lp.getByLabel('Muscle').selectOption('');
+await shot('17-library', lp);
+await lp.locator('.lib-item').first().click();
+await lp.locator('.howto li').first().waitFor();
+await lp.waitForFunction(() => [...document.querySelectorAll('.exanim img')].every((i) => i.complete && i.naturalWidth > 0));
+const anim = await lp.evaluate(() => ({
+  frames: document.querySelectorAll('.exanim img').length,
+  name: getComputedStyle(document.querySelector('.exanim-b')).animationName,
+}));
+check('Library: animation alternates start/end frames', anim.frames === 2 && anim.name === 'exanim-frame', JSON.stringify(anim));
+check('Library: step-by-step instructions', (await lp.locator('.howto li').count()) >= 3);
+await lp.waitForTimeout(1400);
+await shot('18-library-howto', lp);
+await lp.getByRole('button', { name: 'Start workout with this' }).click();
+await lp.locator('.ex-title h1', { hasText: 'Barbell Deadlift' }).waitFor();
+check('Library: exercise added to a new workout', new URL(lp.url()).pathname === '/workout');
+await lp.getByRole('button', { name: 'How to do it' }).click();
+await lp.locator('.panel .exanim').waitFor();
+check('Workout: "How to do it" opens the animation', (await lp.locator('.panel .howto li').count()) >= 3);
+await lp.keyboard.press('Escape');
+await lp.getByRole('button', { name: 'Add exercise' }).first().click();
+await lp.getByLabel('Exercise name').fill('plank');
+await lp.locator('.picker-section', { hasText: 'From the exercise library' }).waitFor();
+await shot('19-picker-library', lp);
+await lp.locator('.picker-item.lib', { hasText: /^Plank/ }).first().click();
+await lp.locator('.ex-title h1', { hasText: 'Plank' }).waitFor();
+const linked = await lp.evaluate(() => JSON.parse(localStorage.getItem('gym-tracker:v1:data')).exercises.map((e) => e.catalogId));
+check('Picker: library exercises linked for instructions', linked.includes('Barbell_Deadlift') && linked.length === 2, JSON.stringify(linked));
+await lp.evaluate(() => navigator.serviceWorker.ready);
+await lp.reload();
+await lp.locator('.ex-title h1').waitFor();
+await lib.setOffline(true);
+await lp.goto(`${BASE}/exercises`);
+await lp.getByLabel('Search exercises').fill('barbell deadlift');
+await lp.locator('.lib-item').first().click();
+await lp.locator('.howto li').first().waitFor();
+const offlineImgs = await lp.waitForFunction(() => [...document.querySelectorAll('.exanim img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 5000 }).then(() => true, () => false);
+check('Library: works offline, viewed animations cached', offlineImgs);
+await lib.setOffline(false);
+await lib.close();
+
 check('No console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+console.log(`(ignored ${expectedOffline404s} uncached library thumbnails while offline)`);
 
 await browser.close();
 await new Promise((r) => server.httpServer.close(r));

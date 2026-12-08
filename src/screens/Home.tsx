@@ -4,7 +4,7 @@ import { byNewest, fmtDate, fmtDuration, fmtVolume, totals, workoutSetCount, wor
 import { StatTile } from '../components/ui';
 import { InstallCard } from '../components/Chrome';
 import { LineChart } from '../components/LineChart';
-import { ChevronRight, DumbbellIcon, PlusIcon } from '../components/Icons';
+import { BookIcon, ChevronRight, DumbbellIcon, PlusIcon, RulerIcon } from '../components/Icons';
 
 export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void; onOpenWorkout: (id: string) => void }) {
   const { data, active, startWorkout } = useStore();
@@ -60,6 +60,25 @@ export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void
         <StatTile label="Total Exercises" value={String(t.exercises)} />
         <StatTile label="Total Sets" value={String(t.sets)} />
         <StatTile label="Total Training Volume" value={fmtVolume(t.volume)} unit="kg-reps" />
+      </section>
+
+      <section className="quick-grid" aria-label="Shortcuts">
+        <button className="card quick" onClick={() => navigate('body')}>
+          <RulerIcon size={22} />
+          <span>
+            <strong>Body measurements</strong>
+            <span className="muted small block">
+              {data.measurements.length ? `Last logged ${fmtDate(Math.max(...data.measurements.map((m) => new Date(m.date + 'T00:00').getTime())), { day: 'numeric', month: 'short' })}` : 'Weight, chest, arms, waist…'}
+            </span>
+          </span>
+        </button>
+        <button className="card quick" onClick={() => navigate('library')}>
+          <BookIcon size={22} />
+          <span>
+            <strong>Exercise library</strong>
+            <span className="muted small block">How-to animations</span>
+          </span>
+        </button>
       </section>
 
       <InstallCard />

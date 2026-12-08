@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ActiveWorkout, AppData, Exercise, SetDraft, Settings, Workout } from '../types';
+import type { ActiveWorkout, AppData, BodyMetric, Exercise, Measurement, SetDraft, Settings, Workout } from '../types';
 import { KEYS, emptyData, loadAll, removeKey, writeJSON, type StorageProblem } from './storage';
 import { previousPerformance, suggestDraft, uid } from './stats';
 
@@ -16,7 +16,8 @@ interface StoreValue {
   toasts: Toast[];
   notify: (message: string) => void;
 
-  createExercise: (name: string) => Exercise;
+  /** Returns the existing exercise with that name, or creates it. catalogId links it to the library. */
+  createExercise: (name: string, catalogId?: string) => Exercise;
   renameExercise: (id: string, name: string) => void;
   deleteExercise: (id: string) => boolean;
 
@@ -35,6 +36,9 @@ interface StoreValue {
   discardWorkout: () => void;
 
   deleteWorkout: (id: string) => void;
+  /** Saves one date's measurements, replacing any entry for that date. */
+  saveMeasurement: (date: string, values: Partial<Record<BodyMetric, number>>) => Measurement;
+  deleteMeasurement: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   replaceAllData: (data: AppData) => void;
   eraseAllData: () => void;
@@ -102,11 +106,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const createExercise = useCallback((rawName: string): Exercise => {
+  const createExercise = useCallback((rawName: string, catalogId?: string): Exercise => {
     const name = rawName.trim().replace(/\s+/g, ' ');
-    const existing = dataRef.current.exercises.find((e) => e.name.toLowerCase() === name.toLowerCase());
-    if (existing) return existing;
-    const ex: Exercise = { id: uid(), name, createdAt: Date.now() };
+    const existing = dataRef.current.exercises.find(
+      (e) => (catalogId && e.catalogId === catalogId) || e.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (existing) {
+      if (catalogId && !existing.catalogId) {
+        const linked = { ...existing, catalogId };
+        dataRef.current = { ...dataRef.current, exercises: dataRef.current.exercises.map((e) => (e.id === existing.id ? linked : e)) };
+        setData(dataRef.current);
+        return linked;
+      }
+      return existing;
+    }
+    const ex: Exercise = { id: uid(), name, createdAt: Date.now(), ...(catalogId ? { catalogId } : {}) };
     dataRef.current = { ...dataRef.current, exercises: [...dataRef.current.exercises, ex] };
     setData(dataRef.current);
     return ex;
@@ -267,6 +281,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData((d) => ({ ...d, workouts: d.workouts.filter((w) => w.id !== id) }));
   }, []);
 
+  const saveMeasurement = useCallback((date: string, values: Partial<Record<BodyMetric, number>>): Measurement => {
+    const existing = dataRef.current.measurements.find((m) => m.date === date);
+    const entry: Measurement = existing ? { ...existing, values } : { id: uid(), date, createdAt: Date.now(), values };
+    dataRef.current = {
+      ...dataRef.current,
+      measurements: [...dataRef.current.measurements.filter((m) => m.date !== date), entry],
+    };
+    setData(dataRef.current);
+    return entry;
+  }, []);
+
+  const deleteMeasurement = useCallback((id: string) => {
+    setData((d) => ({ ...d, measurements: d.measurements.filter((m) => m.id !== id) }));
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
   }, []);
@@ -310,6 +339,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     finishWorkout,
     discardWorkout,
     deleteWorkout,
+    saveMeasurement,
+    deleteMeasurement,
     updateSettings,
     replaceAllData,
     eraseAllData,

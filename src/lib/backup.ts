@@ -1,5 +1,6 @@
-import type { AppData, Exercise, SetEntry, Workout } from '../types';
+import type { AppData, BodyMetric, Exercise, Measurement, SetEntry, Workout } from '../types';
 import { DEFAULT_SETTINGS } from './storage';
+import { METRICS, isISODate } from './body';
 
 export const BACKUP_FORMAT = 'gym-workout-tracker-backup';
 
@@ -37,6 +38,18 @@ function cleanWorkout(v: unknown): Workout | null {
   };
 }
 
+function cleanMeasurement(v: unknown): Measurement | null {
+  const m = v as Partial<Measurement>;
+  if (!m || !isStr(m.id) || !isISODate(m.date) || !m.values || typeof m.values !== 'object') return null;
+  const values: Partial<Record<BodyMetric, number>> = {};
+  for (const { key } of METRICS) {
+    const n = (m.values as Record<string, unknown>)[key];
+    if (isNum(n) && n > 0) values[key] = n;
+  }
+  if (!Object.keys(values).length) return null;
+  return { id: m.id, date: m.date, createdAt: isNum(m.createdAt) ? m.createdAt : 0, values };
+}
+
 export type ParseResult = { ok: true; data: AppData } | { ok: false; error: string };
 
 /** Validates an imported backup file. Accepts the wrapped format or a raw AppData object. */
@@ -54,11 +67,18 @@ export function parseBackup(text: string): ParseResult {
   }
   const exercises: Exercise[] = raw.exercises
     .filter((e) => e && isStr(e.id) && isStr(e.name))
-    .map((e) => ({ id: e.id, name: e.name, createdAt: isNum(e.createdAt) ? e.createdAt : 0 }));
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      createdAt: isNum(e.createdAt) ? e.createdAt : 0,
+      ...(isStr(e.catalogId) ? { catalogId: e.catalogId } : {}),
+    }));
   const workouts = raw.workouts.map(cleanWorkout).filter((w): w is Workout => !!w);
+  // Backups made before body tracking existed simply have no measurements.
+  const measurements = (Array.isArray(raw.measurements) ? raw.measurements : []).map(cleanMeasurement).filter((m): m is Measurement => !!m);
   return {
     ok: true,
-    data: { schemaVersion: 1, exercises, workouts, settings: { ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) } },
+    data: { schemaVersion: 1, exercises, workouts, measurements, settings: { ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) } },
   };
 }
 
@@ -66,7 +86,10 @@ export function parseBackup(text: string): ParseResult {
  * Adds imported records to the existing ones; nothing existing is removed.
  * Exercises with the same name (case-insensitive) are treated as the same exercise.
  */
-export function mergeData(current: AppData, incoming: AppData): { data: AppData; addedWorkouts: number; addedExercises: number } {
+export function mergeData(
+  current: AppData,
+  incoming: AppData,
+): { data: AppData; addedWorkouts: number; addedExercises: number; addedMeasurements: number } {
   const exercises = [...current.exercises];
   const byName = new Map(exercises.map((e) => [e.name.trim().toLowerCase(), e.id]));
   const byId = new Set(exercises.map((e) => e.id));
@@ -94,7 +117,17 @@ export function mergeData(current: AppData, incoming: AppData): { data: AppData;
     workouts.push({ ...w, exercises: w.exercises.map((we) => ({ ...we, exerciseId: idMap.get(we.exerciseId) ?? we.exerciseId })) });
     addedWorkouts++;
   }
-  return { data: { ...current, exercises, workouts }, addedWorkouts, addedExercises };
+  // Measurements: one entry per date. Existing dates keep their values; only missing dates are added.
+  const dates = new Set(current.measurements.map((m) => m.date));
+  const measurements = [...current.measurements];
+  let addedMeasurements = 0;
+  for (const m of incoming.measurements) {
+    if (dates.has(m.date)) continue;
+    measurements.push(m);
+    dates.add(m.date);
+    addedMeasurements++;
+  }
+  return { data: { ...current, exercises, workouts, measurements }, addedWorkouts, addedExercises, addedMeasurements };
 }
 
 export function isIOS(): boolean {

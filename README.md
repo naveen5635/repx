@@ -27,11 +27,17 @@ To try it on a phone on the same Wi-Fi, run `npm run build && npm run preview` a
 - **iPhone / iPad:** Home and Settings show a 4-step guide: open in Safari → Share → Add to Home Screen → Add.
 - Install prompts are hidden when the app is already running installed (standalone).
 
+## Features
+
+- **Workouts:** log sets with large weight/rep controls, rest timer, and a comparison with your last session.
+- **Body measurements** (Progress → Body): weight (kg) plus chest, arms, upper belly, belly, lower belly (waist) and quads in **inches**, for any date you choose. One entry per date; tap an entry to edit it.
+- **Exercise library:** 880 exercises with step-by-step instructions and a looping start/end-position animation, from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain). Search it from Home → Exercise library or while adding an exercise to a workout. It is a reference catalogue only: nothing is added to "My exercises" or your stats until you use it.
+
 ## Data
 
 | Key | Contents |
 | --- | --- |
-| `gym-tracker:v1:data` | exercises, finished workouts, settings |
+| `gym-tracker:v1:data` | exercises, finished workouts, body measurements, settings |
 | `gym-tracker:v1:active-workout` | the in-progress workout, saved on every change |
 | `gym-tracker:v1:backup-before-import` | safety copy made before a "Replace" restore |
 | `gym-tracker:v1:unreadable-<time>` | data that could not be parsed, kept instead of deleted |
@@ -51,14 +57,20 @@ src/lib/pdf.ts         PDF reports (lazy-loaded, still precached for offline)
 src/screens/           Home, Workout, History, Progress, Settings
 scripts/generate-icons.mjs   builds all icons + iOS launch images (npm run icons)
 scripts/e2e.mjs        acceptance tests in real Chrome (npm run e2e)
+scripts/import-exercises.mjs  rebuilds the exercise library from a free-exercise-db download
+src/data/exercise-library.json, public/exercise-media/  generated library data and animation frames
 ```
 
 ## Tests
 
 ```bash
 npm test                     # unit tests (vitest)
-npm run build && npm run e2e # 76 end-to-end acceptance checks + screenshots in e2e-output/
+npm run build && npm run e2e # 98 end-to-end acceptance checks + screenshots in e2e-output/
 ```
 
 The E2E suite uses your installed Google Chrome (`E2E_CHANNEL=msedge` to use Edge instead).
 On Windows, run the tests from a path with an uppercase drive letter (`D:\gym`, not `d:\gym`). Otherwise Vitest loads itself twice and reports "failed to find the runner".
+
+## Exercise library source
+
+`src/data/exercise-library.json` and `public/exercise-media/` are generated from free-exercise-db at commit `1932bd8` (Unlicense). To refresh them, download that repository and run `node scripts/import-exercises.mjs <path-to-download>`. Photos are resized to 480px WebP; they are cached on the device as they are viewed, so exercises you have opened once also work offline.

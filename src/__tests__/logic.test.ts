@@ -96,3 +96,39 @@ describe('backup', () => {
     expect(m.data.workouts.find((x) => x.id === 'a')?.exercises[0].sets[0].weight).toBe(60);
   });
 });
+
+describe('body measurements', () => {
+  it('loads data saved before measurements existed', () => {
+    const old = { schemaVersion: 1, exercises: [], workouts: [], settings: {} };
+    writeJSON(KEYS.data, old);
+    expect(loadAll().data.measurements).toEqual([]);
+  });
+
+  it('round-trips through backup and merges by date without overwriting', () => {
+    const m = (id: string, date: string, weight: number) => ({ id, date, createdAt: 1, values: { weight, waist: 34 } });
+    const cur: AppData = { ...emptyData(), measurements: [m('a', '2026-12-01', 80)] };
+    const parsed = parseBackup(JSON.stringify(makeBackup({ ...emptyData(), measurements: [m('b', '2026-12-01', 99), m('c', '2026-12-05', 79)] })));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.measurements).toHaveLength(2);
+    const merged = mergeData(cur, parsed.data);
+    expect(merged.addedMeasurements).toBe(1);
+    expect(merged.data.measurements.find((x) => x.date === '2026-12-01')?.values.weight).toBe(80);
+  });
+
+  it('drops invalid measurement values from imported files', () => {
+    const res = parseBackup(JSON.stringify({ exercises: [], workouts: [], measurements: [{ id: 'x', date: 'bad', values: { weight: 1 } }, { id: 'y', date: '2026-01-02', values: { chest: -3, arms: 14 } }] }));
+    expect(res.ok && res.data.measurements).toEqual([{ id: 'y', date: '2026-01-02', createdAt: 0, values: { arms: 14 } }]);
+  });
+});
+
+describe('exercise library', () => {
+  it('bundles the open-source catalogue with instructions and frames', async () => {
+    const { searchLibrary, findByName } = await import('../lib/library');
+    const lib = (await import('../data/exercise-library.json')).default.exercises;
+    expect(lib.length).toBeGreaterThan(800);
+    expect(searchLibrary(lib, { query: 'barbell deadlift' })[0].name).toBe('Barbell Deadlift');
+    expect(findByName(lib, 'barbell squat')?.steps.length).toBeGreaterThan(0);
+    expect(lib.filter((e: { frames: number }) => e.frames === 2).length).toBeGreaterThan(850);
+  });
+});
