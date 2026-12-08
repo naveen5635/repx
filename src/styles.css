@@ -2304,3 +2304,149 @@ input[type='date'].text-input {
     max-width: 560px;
   }
 }
+
+/* ============================================================ Weekly goal */
+.goal-box {
+  margin-top: 4px;
+}
+.goal-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.goal-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.4s var(--ease);
+}
+.week-strip {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  border-radius: var(--radius-sm);
+  border: 2px solid transparent;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.week-day b {
+  font-size: 1rem;
+  color: var(--text);
+}
+.week-day.is-planned {
+  border: 2px dashed var(--accent);
+  background: transparent;
+}
+.week-day.is-done {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.week-day.is-done b {
+  color: var(--accent-ink);
+}
+.week-day.is-missed {
+  border-color: var(--danger-soft);
+  background: var(--danger-soft);
+}
+.week-day.is-today {
+  box-shadow: 0 0 0 2px var(--text);
+}
+.streak-hint.is-met {
+  color: var(--ok);
+}
+.goal-edit {
+  min-height: 48px;
+  padding: 0;
+  text-align: left;
+}
+.goal-set {
+  margin-top: 10px;
+}
+.cal-day.is-planned {
+  position: relative;
+}
+.cal-day.is-planned::after {
+  content: '';
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.7;
+}
+.day-picker {
+  display: grid;
+  /* Two rows on narrow phones so every day stays a full 48px target. */
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 12px 0;
+}
+.day-toggle {
+  min-height: 48px;
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.day-toggle.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+@media (min-width: 440px) {
+  .day-picker {
+    grid-template-columns: repeat(7, 1fr);
+  }
+}
+.goal-summary {
+  margin: 4px 0 8px;
+}
+
+/* ============================================================ Share card */
+.detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.detail-actions .btn {
+  width: 100%;
+}
+.share-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+  margin-bottom: 8px;
+}
+.share-preview img {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}

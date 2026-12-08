@@ -151,6 +151,12 @@ check('10. Skip stops the timer', (await page.locator('.rest-idle').count()) ===
 
 await page.getByRole('button', { name: 'Finish' }).click();
 await page.getByRole('button', { name: 'Finish & save' }).click();
+await page.locator('.share-preview img').waitFor();
+const shareImg = await page.locator('.share-preview img').evaluate((img) => ({ w: img.naturalWidth, h: img.naturalHeight }));
+check('Share: finishing a workout shows the share card', (await text('.panel h2')).includes('Workout complete') && shareImg.w === 1080 && shareImg.h === 1350, JSON.stringify(shareImg));
+await shot('24-share-after-finish');
+await page.keyboard.press('Escape');
+await page.locator('.share-preview').waitFor({ state: 'detached' });
 await page.getByText('Recent workouts').waitFor();
 check('3. Finished workout reflected in dashboard', JSON.stringify(await stats()) === JSON.stringify(['1', '1', '2', '980 kg-reps']), (await stats()).join(' | '));
 await page.reload();
@@ -299,6 +305,15 @@ check('13. JSON restore brings data back', JSON.stringify(await stats()) === JSO
 // ---------------------------------------------------------------- Templates
 await nav('History').click();
 await page.locator('.only-mobile .list-card').first().click();
+await page.getByRole('button', { name: 'Share', exact: true }).click();
+await page.locator('.share-preview img').waitFor();
+const [pngDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save image' }).click()]);
+const pngPath = path.join(OUT, pngDl.suggestedFilename());
+await pngDl.saveAs(pngPath);
+const png = await readFile(pngPath);
+check('Share: History → Share saves a PNG image', png.subarray(1, 4).toString() === 'PNG' && /^repx-workout-\d{4}-\d{2}-\d{2}\.png$/.test(pngDl.suggestedFilename()), pngDl.suggestedFilename());
+await page.keyboard.press('Escape');
+await page.locator('.share-preview').waitFor({ state: 'detached' });
 await page.getByRole('button', { name: 'Save as template' }).click();
 check('Templates: save a finished workout as a template', (await page.evaluate(() => JSON.parse(localStorage.getItem('gym-tracker:v1:data')).templates.length)) === 1);
 await page.keyboard.press('Escape');
@@ -329,8 +344,28 @@ await page.getByRole('button', { name: 'Discard workout' }).click();
 await page.getByRole('button', { name: 'Discard', exact: true }).click();
 await nav('Home').click();
 check('Templates: quick start on Home', (await page.locator('.quick-tpl', { hasText: 'Push Day' }).count()) === 1);
+
+// ---------------------------------------------------------------- Weekly goal
+await page.getByRole('button', { name: 'Set a weekly goal' }).click();
+const todayIdx = (new Date().getDay() + 6) % 7;
+const goalDays = [todayIdx, (todayIdx + 2) % 7, (todayIdx + 4) % 7];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+for (const d of goalDays) await page.locator('.panel').getByRole('button', { name: DAYS[d], exact: true }).click();
+await shot('25-goal-sheet');
+await page.getByRole('button', { name: 'Save goal' }).click();
+await page.locator('.goal-box').waitFor();
+const savedDays = await page.evaluate(() => JSON.parse(localStorage.getItem('gym-tracker:v1:data')).settings.trainingDays);
+check('Goal: chosen weekdays saved', JSON.stringify(savedDays) === JSON.stringify([...goalDays].sort((a, b) => a - b)), JSON.stringify(savedDays));
+check('Goal: streak card shows progress 1/3', /1\/3/.test(await text('.streak-side')) && (await page.locator('.goal-bar').getAttribute('aria-valuenow')) === '1', await text('.streak-side'));
+check('Goal: this week strip marks today as trained', (await page.locator('.week-day.is-done.is-today').count()) === 1 && (await page.locator('.week-day').count()) === 7);
+check('Goal: shows how many days are left', /2 more training days/.test(await text('.goal-box .streak-hint')), await text('.goal-box .streak-hint'));
+const smallGoal = await smallTargets();
+check('Goal: touch targets ≥48px', smallGoal.length === 0, smallGoal.join('; '));
 await page.waitForTimeout(3500); // let toasts clear
 await page.locator('.calendar-card').screenshot({ path: path.join(OUT, '23-home-calendar.png') });
+await nav('Settings').click();
+check('Goal: Settings shows the same days', (await page.locator('.day-picker .day-toggle[aria-pressed="true"]').count()) === 3);
+await nav('Home').click();
 
 // ---------------------------------------------------------------- 5 / 6 / 7 install
 const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();
@@ -450,6 +485,9 @@ await reps.fill('5');
 await page.getByRole('button', { name: 'Complete Set 1' }).click();
 await page.getByRole('button', { name: 'Finish' }).click();
 await page.getByRole('button', { name: 'Finish & save' }).click();
+await page.locator('.share-preview img').waitFor();
+check('14. Share card created offline', true);
+await page.keyboard.press('Escape');
 await page.getByText('Recent workouts').waitFor();
 check('14. Full workout logged while offline', (await stored())?.workouts === 2 && (await stats())[0] === '2');
 await nav('History').click();

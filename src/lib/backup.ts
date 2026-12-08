@@ -1,5 +1,5 @@
 import type { AppData, BodyMetric, Exercise, Measurement, SetEntry, Template, Workout } from '../types';
-import { DEFAULT_SETTINGS } from './storage';
+import { cleanSettings } from './storage';
 import { METRICS, isISODate } from './body';
 
 export const BACKUP_FORMAT = 'gym-workout-tracker-backup';
@@ -102,7 +102,7 @@ export function parseBackup(text: string): ParseResult {
   const templates = (Array.isArray(raw.templates) ? raw.templates : []).map((t) => cleanTemplate(t, ids)).filter((t): t is Template => !!t);
   return {
     ok: true,
-    data: { schemaVersion: 1, exercises, workouts, measurements, templates, settings: { ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) } },
+    data: { schemaVersion: 1, exercises, workouts, measurements, templates, settings: cleanSettings(raw.settings) },
   };
 }
 

@@ -233,32 +233,52 @@ function prevWeek(ts: number): number {
 }
 
 export interface StreakInfo {
-  /** Consecutive weeks with at least one workout, ending this week (or last week if none yet this week). */
+  /** Consecutive weeks that met the goal, ending this week (or last week while this week is still open). */
   current: number;
   longest: number;
+  /** Distinct training days so far this week. */
   thisWeek: number;
-  /** True when this week has no workout yet but the streak from last week is still alive. */
+  /** Training days needed per week (1 when no weekly goal is set). */
+  goal: number;
+  /** True when this week hasn't met the goal yet but the streak from last week is still alive. */
   atRisk: boolean;
 }
 
-export function streaks(workouts: Workout[], now = Date.now()): StreakInfo {
-  const weeks = new Set(workouts.map((w) => weekStart(w.startedAt)));
-  const thisWeekStart = weekStart(now);
-  const thisWeek = workouts.filter((w) => weekStart(w.startedAt) === thisWeekStart).length;
+/** Distinct training days per week (keyed by weekStart). */
+function daysPerWeek(workouts: Workout[]): Map<number, number> {
+  const days = new Map<number, Set<string>>();
+  for (const w of workouts) {
+    const k = weekStart(w.startedAt);
+    if (!days.has(k)) days.set(k, new Set());
+    days.get(k)!.add(dayKey(w.startedAt));
+  }
+  return new Map([...days].map(([k, v]) => [k, v.size]));
+}
 
-  let cursor = weeks.has(thisWeekStart) ? thisWeekStart : prevWeek(thisWeekStart);
+/**
+ * Weekly streaks. A week counts when it has at least `goal` training days
+ * (any days of the week, not only the planned ones).
+ */
+export function streaks(workouts: Workout[], now = Date.now(), goal = 1): StreakInfo {
+  goal = Math.max(1, Math.min(7, Math.round(goal)));
+  const perWeek = daysPerWeek(workouts);
+  const met = new Set([...perWeek].filter(([, n]) => n >= goal).map(([k]) => k));
+  const thisWeekStart = weekStart(now);
+  const thisWeek = perWeek.get(thisWeekStart) ?? 0;
+
+  let cursor = met.has(thisWeekStart) ? thisWeekStart : prevWeek(thisWeekStart);
   let current = 0;
-  while (weeks.has(cursor)) {
+  while (met.has(cursor)) {
     current++;
     cursor = prevWeek(cursor);
   }
 
   let longest = 0;
-  for (const start of weeks) {
-    if (weeks.has(prevWeek(start))) continue; // only count from the first week of each run
+  for (const start of met) {
+    if (met.has(prevWeek(start))) continue; // only count from the first week of each run
     let len = 0;
     let c = start;
-    while (weeks.has(c)) {
+    while (met.has(c)) {
       len++;
       const d = new Date(c);
       d.setDate(d.getDate() + 7);
@@ -266,5 +286,14 @@ export function streaks(workouts: Workout[], now = Date.now()): StreakInfo {
     }
     longest = Math.max(longest, len);
   }
-  return { current, longest, thisWeek, atRisk: current > 0 && thisWeek === 0 };
+  return { current, longest, thisWeek, goal, atRisk: current > 0 && !met.has(thisWeekStart) };
+}
+
+/** Monday-based weekday index (0 = Monday … 6 = Sunday). */
+export const weekdayIndex = (ts: number) => (new Date(ts).getDay() + 6) % 7;
+
+/** Keeps only valid, unique weekday indexes, sorted. */
+export function cleanTrainingDays(v: unknown): number[] {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
 }

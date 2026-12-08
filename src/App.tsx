@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StoreProvider } from './lib/store';
+import { StoreProvider, useStore } from './lib/store';
+import { ShareCardSheet } from './components/ShareCard';
 import { useRouter } from './lib/router';
 import { ConfirmProvider } from './components/ui';
 import { BottomNav, Sidebar, StatusBanners, Toasts } from './components/Chrome';
@@ -34,6 +35,9 @@ function ProgressTabs({ route, navigate }: { route: Route; navigate: (r: Route) 
 function Shell() {
   const { route, navigate } = useRouter();
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [finishedId, setFinishedId] = useState<string | null>(null);
+  const { data } = useStore();
+  const finished = finishedId ? data.workouts.find((w) => w.id === finishedId) : undefined;
 
   return (
     <div className={`app route-${route}`}>
@@ -43,7 +47,7 @@ function Shell() {
         {/* Keyed so each screen change plays the enter transition. */}
         <div key={route} className="screen">
           {route === 'home' && <Home navigate={navigate} onOpenWorkout={setDetailId} />}
-          {route === 'workout' && <WorkoutScreen navigate={navigate} />}
+          {route === 'workout' && <WorkoutScreen navigate={navigate} onFinished={setFinishedId} />}
           {route === 'history' && <History navigate={navigate} onOpenWorkout={setDetailId} />}
           {(route === 'progress' || route === 'body') && <ProgressTabs route={route} navigate={navigate} />}
           {route === 'progress' && <Progress />}
@@ -54,6 +58,7 @@ function Shell() {
       </main>
       <BottomNav route={route} navigate={navigate} />
       {detailId && <WorkoutDetail id={detailId} onClose={() => setDetailId(null)} />}
+      {finished && <ShareCardSheet workout={finished} title="Workout complete!" onClose={() => setFinishedId(null)} />}
       <RestAlarm />
       <Toasts />
     </div>

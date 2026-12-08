@@ -10,9 +10,9 @@ import { ArrowDown, ArrowUp, CheckIcon, ChevronLeft, ChevronRight, DumbbellIcon,
 import { findByName, searchLibrary, titleCase, useLibrary, type LibraryExercise } from '../lib/library';
 import { ExerciseInfoSheet, LibraryThumb } from '../components/ExerciseInfo';
 
-export function WorkoutScreen({ navigate }: { navigate: (r: Route) => void }) {
+export function WorkoutScreen({ navigate, onFinished }: { navigate: (r: Route) => void; onFinished?: (workoutId: string) => void }) {
   const { active } = useStore();
-  return active ? <ActiveWorkoutView navigate={navigate} /> : <StartWorkoutView />;
+  return active ? <ActiveWorkoutView navigate={navigate} onFinished={onFinished} /> : <StartWorkoutView />;
 }
 
 /* ---------------------------------------------------------------- Start */
@@ -72,7 +72,7 @@ function useElapsed(since: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 }
 
-function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
+function ActiveWorkoutView({ navigate, onFinished }: { navigate: (r: Route) => void; onFinished?: (workoutId: string) => void }) {
   const store = useStore();
   const { active, data, setCurrentIndex, setDraft, completeSet, deleteSet, removeExerciseFromActive, finishWorkout, discardWorkout, renameActive, notify } = store;
   const confirm = useConfirm();
@@ -141,6 +141,7 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
     if (saved) {
       notify('Workout saved. Great work!');
       navigate('home');
+      onFinished?.(saved.id);
     }
   };
 

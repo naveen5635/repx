@@ -6,6 +6,7 @@ import { dateStamp, makeBackup, mergeData, parseBackup, saveFile } from '../lib/
 import { fmtDate } from '../lib/stats';
 import { Sheet, Switch, useConfirm } from '../components/ui';
 import { IosInstallGuide } from '../components/Chrome';
+import { TrainingDaysPicker } from '../components/WeeklyGoal';
 import { exportPdf } from './History';
 import { CheckIcon, DownloadIcon, EditIcon, FileIcon, PhoneIcon, TrashIcon, UploadIcon } from '../components/Icons';
 
@@ -65,6 +66,18 @@ export function SettingsScreen() {
         <Switch label="Vibrate when rest ends" hint="Android devices" checked={s.vibrate} onChange={(v) => updateSettings({ vibrate: v })} />
         <Switch label="Sound when rest ends" checked={s.sound} onChange={(v) => updateSettings({ sound: v })} />
         <Switch label="Keep screen on during workouts" checked={s.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} />
+      </section>
+
+      <section className="card settings-group" aria-labelledby="goal-title">
+        <h2 className="card-title" id="goal-title">
+          Weekly goal
+        </h2>
+        <p className="muted small">
+          {s.trainingDays.length
+            ? `${s.trainingDays.length} training day${s.trainingDays.length === 1 ? '' : 's'} a week. Home shows your progress and streak.`
+            : 'Choose the days you plan to train. Home will track your progress toward the goal.'}
+        </p>
+        <TrainingDaysPicker value={s.trainingDays} onChange={(days) => updateSettings({ trainingDays: days })} />
       </section>
 
       <ExerciseLibrary />

@@ -1,4 +1,5 @@
 import type { ActiveWorkout, AppData, Settings } from '../types';
+import { cleanTrainingDays } from './stats';
 
 /**
  * LocalStorage is the only persistent store. Keys are versioned so the
@@ -19,7 +20,14 @@ export const DEFAULT_SETTINGS: Settings = {
   vibrate: true,
   sound: true,
   keepAwake: true,
+  trainingDays: [],
 };
+
+/** Fills in missing settings (older saves) and drops invalid weekly-goal days. */
+export function cleanSettings(raw: unknown): Settings {
+  const s = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === 'object' ? (raw as Partial<Settings>) : {}) };
+  return { ...s, trainingDays: cleanTrainingDays(s.trainingDays) };
+}
 
 /** A brand-new install starts completely empty: no seeded exercises, workouts or sets. */
 export function emptyData(): AppData {
@@ -143,7 +151,7 @@ export function loadAll(): LoadResult {
         // Data saved before body tracking existed has no measurements list.
         measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
         templates: Array.isArray(parsed.templates) ? parsed.templates : [],
-        settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
+        settings: cleanSettings(parsed.settings),
       };
     } else {
       const backupKey = quarantine(raw);

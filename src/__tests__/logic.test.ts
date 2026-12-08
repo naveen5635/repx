@@ -165,8 +165,29 @@ describe('weekly streaks', () => {
       w('c', day(2026, 11, 2), 'x', [[1, 1]]), // last week
       w('d', day(2026, 9, 1), 'x', [[1, 1]]), // older, separate run
     ];
-    expect(streaks(ws, now)).toEqual({ current: 3, longest: 3, thisWeek: 0, atRisk: true });
+    expect(streaks(ws, now)).toEqual({ current: 3, longest: 3, thisWeek: 0, goal: 1, atRisk: true });
     expect(streaks([...ws, w('e', day(2026, 11, 8), 'x', [[1, 1]])], now)).toMatchObject({ current: 4, thisWeek: 1, atRisk: false });
     expect(streaks([], now).current).toBe(0);
+  });
+
+  it('counts distinct training days against a weekly goal', async () => {
+    const { streaks, cleanTrainingDays } = await import('../lib/stats');
+    const now = new Date(2026, 11, 10, 12).getTime(); // Thursday 10 Dec
+    const at = (d: number, h = 9) => new Date(2026, 11, d, h).getTime();
+    const ws = [
+      // last week (30 Nov – 6 Dec): 3 days, two workouts on the same day
+      w('a', at(1), 'x', [[1, 1]]),
+      w('b', at(1, 18), 'x', [[1, 1]]),
+      w('c', at(3), 'x', [[1, 1]]),
+      w('d', at(5), 'x', [[1, 1]]),
+      // this week: 2 days so far
+      w('e', at(7), 'x', [[1, 1]]),
+      w('f', at(9), 'x', [[1, 1]]),
+    ];
+    expect(streaks(ws, now, 3)).toEqual({ current: 1, longest: 1, thisWeek: 2, goal: 3, atRisk: true });
+    expect(streaks(ws, now, 4)).toMatchObject({ current: 0, thisWeek: 2, atRisk: false });
+    expect(streaks(ws, now, 2)).toMatchObject({ current: 2, atRisk: false });
+    expect(cleanTrainingDays([4, 0, 4, 9, -1, 2.5, '1'])).toEqual([0, 4]);
+    expect(cleanTrainingDays(null)).toEqual([]);
   });
 });

@@ -77,6 +77,8 @@ export interface Settings {
   vibrate: boolean;
   sound: boolean;
   keepAwake: boolean;
+  /** Planned training weekdays, 0 = Monday … 6 = Sunday. Empty means no weekly goal. */
+  trainingDays: number[];
 }
 
 export interface AppData {
