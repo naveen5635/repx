@@ -191,3 +191,54 @@ describe('weekly streaks', () => {
     expect(cleanTrainingDays(null)).toEqual([]);
   });
 });
+
+describe('achievements', () => {
+  it('derives badges and unlock dates from history', async () => {
+    const { computeAchievements, earnedBy } = await import('../lib/achievements');
+    const exercises = [
+      { id: 'b', name: 'Barbell Bench Press', createdAt: 0 },
+      { id: 's', name: 'Back Squat', createdAt: 0 },
+    ];
+    const at = (m: number, d: number) => new Date(2026, m, d, 18).getTime();
+    const workouts = [
+      w('w1', at(9, 5), 'b', [[50, 10]]),
+      w('w2', at(9, 12), 'b', [[60, 5], [60, 5]]),
+      w('w3', at(9, 19), 's', [[100, 5]]),
+    ];
+    workouts[2].exercises[0].sets[0].pr = 'weight';
+    const st = computeAchievements({ workouts, exercises, measurements: [], templates: [] });
+    const get = (id: string) => st.find((a) => a.def.id === id)!;
+    expect(get('workouts-1').workoutId).toBe('w1');
+    expect(get('workouts-1').unlockedAt).toBe(workouts[0].finishedAt);
+    expect(get('lift-bench-60').workoutId).toBe('w2');
+    expect(get('lift-squat-100').workoutId).toBe('w3');
+    expect(get('lift-any-100').workoutId).toBe('w3');
+    expect(get('lift-bench-100').unlockedAt).toBeUndefined();
+    expect(get('lift-bench-100').value).toBe(60);
+    expect(get('streak-2').workoutId).toBe('w2');
+    expect(get('prs-1').workoutId).toBe('w3');
+    expect(get('workouts-10').value).toBe(3);
+    expect(earnedBy(st, 'w3').map((a) => a.def.id).sort()).toEqual(['lift-any-100', 'lift-squat-100', 'prs-1'].sort());
+  });
+});
+
+describe('monthly recap', () => {
+  it('summarises a month and compares volume with the previous one', async () => {
+    const { monthRecap, pendingRecap } = await import('../lib/recap');
+    const data = emptyData();
+    data.exercises = [{ id: 'b', name: 'Bench', createdAt: 0 }, { id: 'r', name: 'Row', createdAt: 0 }];
+    data.workouts = [
+      w('oct', new Date(2026, 9, 20, 9).getTime(), 'b', [[50, 10]]), // 500
+      w('n1', new Date(2026, 10, 2, 9).getTime(), 'b', [[60, 10], [60, 10]]), // 1200
+      w('n2', new Date(2026, 10, 2, 19).getTime(), 'r', [[40, 10]]), // 400, same day
+      w('n3', new Date(2026, 10, 9, 9).getTime(), 'b', [[70, 5]]), // 350
+    ];
+    const r = monthRecap(data, 2026, 10);
+    expect(r).toMatchObject({ workouts: 3, trainingDays: 2, sets: 4, volume: 1950, volumeChange: 290 });
+    expect(r.topExercise).toEqual({ name: 'Bench', sets: 3 });
+    expect(r.heaviest).toEqual({ name: 'Bench', weight: 70, reps: 5 });
+    expect(pendingRecap(data, new Date(2026, 11, 3))).toEqual({ year: 2026, month: 10 });
+    expect(pendingRecap(data, new Date(2026, 11, 15))).toBeNull();
+    expect(pendingRecap(data, new Date(2027, 0, 2))).toBeNull(); // nothing in December
+  });
+});

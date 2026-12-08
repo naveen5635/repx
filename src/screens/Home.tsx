@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { Route } from '../types';
 import { useStore } from '../lib/store';
 import { byNewest, fmtDate, fmtDuration, fmtVolume, totals, workoutSetCount, workoutVolume } from '../lib/stats';
@@ -5,12 +6,16 @@ import { StatTile } from '../components/ui';
 import { InstallCard } from '../components/Chrome';
 import { LineChart } from '../components/LineChart';
 import { TrainingCalendar } from '../components/TrainingCalendar';
+import { TrophyShelfCard } from '../components/Achievements';
+import { RecapReadyCard } from '../components/Recap';
+import { computeAchievements } from '../lib/achievements';
 import { BookIcon, ChevronRight, DumbbellIcon, PlayIcon, PlusIcon, RulerIcon } from '../components/Icons';
 
 export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void; onOpenWorkout: (id: string) => void }) {
   const { data, active, startWorkout, startFromTemplate } = useStore();
   const quickTemplates = [...data.templates].sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt)).slice(0, 4);
   const t = totals(data.workouts);
+  const achievements = useMemo(() => computeAchievements(data), [data]);
   const recent = [...data.workouts].sort(byNewest).slice(0, 4);
   const isEmpty = data.workouts.length === 0;
   const volumePoints = [...data.workouts]
@@ -83,6 +88,8 @@ export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void
         </button>
       </section>
 
+      <RecapReadyCard />
+
       <InstallCard />
 
       {!isEmpty && !active && (
@@ -117,6 +124,7 @@ export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void
       )}
 
       {!isEmpty && <TrainingCalendar workouts={data.workouts} onOpenWorkout={onOpenWorkout} />}
+      {!isEmpty && <TrophyShelfCard states={achievements} navigate={navigate} />}
 
       {!isEmpty && (
         <div className="home-grid">

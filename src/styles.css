@@ -2450,3 +2450,191 @@ input[type='date'].text-input {
   border-radius: var(--radius);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
 }
+
+/* ============================================================ Achievements */
+.medal {
+  flex: none;
+}
+.medal.is-on {
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+.trophy-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.trophy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trophy-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  min-width: 0;
+}
+.trophy-latest {
+  margin-left: 8px;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trophy-latest strong {
+  color: var(--text);
+}
+.shelf-summary .shelf-count {
+  font-size: 1.1rem;
+  margin-bottom: 10px;
+}
+.shelf-summary .shelf-count strong {
+  font-size: 2rem;
+}
+.shelf-summary p {
+  margin: 10px 0 0;
+}
+.shelf {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 10px;
+}
+.shelf-item {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.shelf-item:not(.is-on) strong {
+  color: var(--muted);
+}
+.shelf-item.is-on {
+  border-color: rgba(255, 201, 77, 0.35);
+}
+.shelf-text {
+  min-width: 0;
+  flex: 1;
+}
+.shelf-date {
+  display: block;
+  margin-top: 4px;
+  color: var(--accent);
+}
+.mini-bar {
+  height: 6px;
+  margin: 8px 0 4px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.mini-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.earned {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(255, 201, 77, 0.1);
+  border: 1px solid rgba(255, 201, 77, 0.35);
+}
+.earned-title {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  color: #ffc94d;
+}
+.earned-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.earned-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ============================================================ Monthly recap */
+.recap-ready {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 0;
+  border-color: rgba(180, 240, 60, 0.4);
+  background: linear-gradient(120deg, var(--accent-soft), var(--surface) 70%);
+}
+.recap-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 8px 8px 8px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.recap-open svg {
+  color: var(--accent);
+  flex: none;
+}
+.recap-btn {
+  margin-top: 10px;
+}
+.recap-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.recap-stats > div {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.recap-stats strong {
+  font-size: 1.5rem;
+}
+.recap-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.recap-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.recap-list li strong {
+  text-align: right;
+  min-width: 0;
+}
+.recap-list .up {
+  color: var(--ok);
+}
+.recap-list .down {
+  color: var(--danger);
+}

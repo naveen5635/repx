@@ -154,6 +154,7 @@ await page.getByRole('button', { name: 'Finish & save' }).click();
 await page.locator('.share-preview img').waitFor();
 const shareImg = await page.locator('.share-preview img').evaluate((img) => ({ w: img.naturalWidth, h: img.naturalHeight }));
 check('Share: finishing a workout shows the share card', (await text('.panel h2')).includes('Workout complete') && shareImg.w === 1080 && shareImg.h === 1350, JSON.stringify(shareImg));
+check('Achievements: first workout unlocks "First rep" in the finish sheet', (await text('.earned')).includes('First rep'), await text('.earned'));
 await shot('24-share-after-finish');
 await page.keyboard.press('Escape');
 await page.locator('.share-preview').waitFor({ state: 'detached' });
@@ -179,7 +180,7 @@ check('11. Next set pre-filled from last time', (await weight.inputValue()) === 
 await weight.fill('65');
 await page.getByRole('button', { name: 'Complete Set 1' }).click();
 await page.locator('.pr-pop').waitFor({ timeout: 3000 });
-check('PR: celebration for a heavier weight', /New personal record/.test(await text('.pr-pop')) && /65 kg × 8/.test(await text('.pr-pop')) && /was 62.5 kg/.test(await text('.pr-pop')), (await text('.pr-pop')).replace(/s+/g, ' '));
+check('PR: celebration for a heavier weight', /New personal record/.test(await text('.pr-pop')) && /65 kg × 8/.test(await text('.pr-pop')) && /was 62.5 kg/.test(await text('.pr-pop')), (await text('.pr-pop')).replace(/\s+/g, ' '));
 check('PR: set marked with a trophy', (await page.locator('.set-row .pr-badge').count()) === 1);
 await shot('20-pr');
 await page.locator('.pr-pop').waitFor({ state: 'detached', timeout: 7000 });
@@ -367,6 +368,31 @@ await nav('Settings').click();
 check('Goal: Settings shows the same days', (await page.locator('.day-picker .day-toggle[aria-pressed="true"]').count()) === 3);
 await nav('Home').click();
 
+// ---------------------------------------------------------------- Achievements
+await page.locator('.trophy-card').click();
+await page.locator('.shelf-item').first().waitFor();
+check('Achievements: trophy shelf opens from Home', new URL(page.url()).pathname === '/achievements' && (await nav('Progress').getAttribute('aria-current')) === 'page');
+const isOn = async (id) => (await page.locator(`[data-achievement="${id}"].is-on`).count()) === 1;
+check('Achievements: workout, template and measurement badges unlocked', (await isOn('workouts-1')) && (await isOn('planner')) && (await isOn('measured')));
+check('Achievements: locked badge shows progress', !(await isOn('workouts-10')) && /1 \/ 10 workouts/.test(await text('[data-achievement="workouts-10"]')), await text('[data-achievement="workouts-10"]'));
+check('Achievements: no horizontal scroll', await noHScroll());
+const smallAch = await smallTargets();
+check('Achievements: touch targets ≥48px', smallAch.length === 0, smallAch.join('; '));
+await shot('26-achievements');
+
+// ---------------------------------------------------------------- Monthly recap
+await nav('Home').click();
+await page.getByRole('button', { name: 'Month so far' }).click();
+await page.locator('.share-preview img').waitFor();
+check('Recap: month summary with stats', /1\s*workout\b/.test(await text('.recap-stats')) && (await text('.panel h2')).includes('recap'), (await text('.recap-stats')).replace(/\s+/g, ' '));
+await shot('27-recap');
+const [recapDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save image' }).click()]);
+const recapPath = path.join(OUT, recapDl.suggestedFilename());
+await recapDl.saveAs(recapPath);
+check('Recap: saves a PNG image', (await readFile(recapPath)).subarray(1, 4).toString() === 'PNG' && /^repx-recap-\d{4}-\d{2}\.png$/.test(recapDl.suggestedFilename()), recapDl.suggestedFilename());
+await page.keyboard.press('Escape');
+await page.locator('.share-preview').waitFor({ state: 'detached' });
+
 // ---------------------------------------------------------------- 5 / 6 / 7 install
 const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();
 check(
@@ -496,6 +522,37 @@ const [offlinePdf] = await Promise.all([page.waitForEvent('download'), page.getB
 check('14. PDF export works offline', !!offlinePdf.suggestedFilename());
 await page.keyboard.press('Escape');
 await phone.setOffline(false);
+
+// ---------------------------------------------------------------- Recap offered at the start of a month
+{
+  const rc = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: ANDROID_UA });
+  const rp = await rc.newPage();
+  await rp.clock.setFixedTime(new Date(2027, 0, 3, 10));
+  const t0 = new Date(2026, 11, 14, 18).getTime();
+  const seed = {
+    schemaVersion: 1,
+    exercises: [{ id: 'e1', name: 'Barbell Bench Press', createdAt: t0 }],
+    workouts: [{ id: 'w1', name: 'Push', startedAt: t0, finishedAt: t0 + 3600_000, exercises: [{ id: 'we1', exerciseId: 'e1', sets: [{ id: 's1', weight: 100, reps: 3, completedAt: t0 }] }] }],
+    measurements: [],
+    templates: [],
+    settings: {},
+  };
+  await rp.addInitScript((d) => {
+    if (!localStorage.getItem('gym-tracker:v1:data')) localStorage.setItem('gym-tracker:v1:data', d);
+  }, JSON.stringify(seed));
+  await rp.goto(BASE + '/');
+  await rp.locator('.recap-ready').waitFor();
+  check('Recap: Home offers last month\'s recap in the first week', /December recap is ready/.test(await rp.locator('.recap-ready').innerText()));
+  await rp.locator('.recap-open').click();
+  await rp.locator('.share-preview img').waitFor();
+  check('Recap: shows achievements unlocked that month', /100 kg bench/.test(await rp.locator('.earned').innerText()));
+  await rp.locator('.share-preview img').screenshot({ path: path.join(OUT, '28-recap-card.png') });
+  await rp.keyboard.press('Escape');
+  await rp.reload();
+  await rp.locator('.calendar-card').waitFor();
+  check('Recap: card stays dismissed once opened', (await rp.locator('.recap-ready').count()) === 0);
+  await rc.close();
+}
 
 // ---------------------------------------------------------------- 15 desktop
 const backupNow = await page.evaluate(() => localStorage.getItem('gym-tracker:v1:data'));

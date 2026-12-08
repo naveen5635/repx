@@ -90,4 +90,4 @@ export interface AppData {
   settings: Settings;
 }
 
-export type Route = 'home' | 'workout' | 'history' | 'progress' | 'body' | 'library' | 'settings';
+export type Route = 'home' | 'workout' | 'history' | 'progress' | 'body' | 'library' | 'achievements' | 'settings';

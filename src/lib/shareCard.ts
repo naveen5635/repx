@@ -1,4 +1,6 @@
 import type { AppData, Workout } from '../types';
+import { computeAchievements, earnedBy } from './achievements';
+import type { MonthRecap } from './recap';
 import { fmtDate, fmtDuration, fmtNum, fmtVolume, streaks, workoutSetCount, workoutVolume } from './stats';
 
 /** Instagram-friendly portrait size (4:5); also looks right in WhatsApp. */
@@ -45,6 +47,7 @@ export interface CardSummary {
   volume: string;
   prs: number;
   streak: number;
+  achievements: string[];
   rows: { name: string; detail: string; pr: boolean }[];
   more: number;
 }
@@ -73,15 +76,164 @@ export function summarize(w: Workout, data: AppData): CardSummary {
     volume: fmtVolume(workoutVolume(w)),
     prs: w.exercises.reduce((n, we) => n + we.sets.filter((s) => s.pr).length, 0),
     streak: streaks(past, w.startedAt, goal).current,
+    achievements: earnedBy(computeAchievements(data), w.id).map((a) => a.def.title),
     rows: all.length > MAX_ROWS ? all.slice(0, MAX_ROWS - 1) : all,
     more: all.length > MAX_ROWS ? all.length - (MAX_ROWS - 1) : 0,
   };
 }
 
-/** Draws the workout summary card and returns it as a PNG. */
-export async function renderShareCard(w: Workout, data: AppData): Promise<Blob> {
+interface Badge {
+  text: string;
+  color: string;
+  ink: string;
+}
+const BADGE_H = 60;
+const BADGE_GAP = 16;
+
+/** Lays out pills left to right, wrapping to new lines. Returns total height. */
+function layoutBadges(ctx: CanvasRenderingContext2D, badges: Badge[], x0: number, maxW: number) {
+  ctx.font = font(800, 30);
+  const placed: (Badge & { x: number; line: number; w: number })[] = [];
+  let x = x0;
+  let line = 0;
+  for (const b of badges) {
+    const text = fit(ctx, b.text, maxW - 48);
+    const w = ctx.measureText(text).width + 48;
+    if (x > x0 && x + w > x0 + maxW) {
+      line++;
+      x = x0;
+    }
+    placed.push({ ...b, text, x, line, w });
+    x += w + BADGE_GAP;
+  }
+  const height = badges.length ? (line + 1) * BADGE_H + line * BADGE_GAP : 0;
+  return { placed, height };
+}
+
+function drawBadges(ctx: CanvasRenderingContext2D, placed: ReturnType<typeof layoutBadges>['placed'], y: number) {
+  ctx.font = font(800, 30);
+  for (const b of placed) {
+    const by = y + b.line * (BADGE_H + BADGE_GAP);
+    roundRect(ctx, b.x, by, b.w, BADGE_H, BADGE_H / 2);
+    ctx.fillStyle = b.color;
+    ctx.fill();
+    ctx.fillStyle = b.ink;
+    ctx.fillText(b.text, b.x + 24, by + 41);
+  }
+}
+
+const TIER_COLORS = { gold: C.gold, silver: '#d9dee5', bronze: '#e0a06a' } as const;
+
+function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not create the image'))), 'image/png'),
+  );
+}
+
+/** Draws the monthly recap card. */
+export async function renderRecapCard(r: MonthRecap): Promise<Blob> {
   await document.fonts?.ready;
-  const s = summarize(w, data);
+  const { canvas, ctx, PAD, inner } = startCard('MONTHLY RECAP');
+
+  const rows: [string, string][] = [];
+  if (r.topExercise) rows.push(['Most trained', `${r.topExercise.name} · ${r.topExercise.sets} set${r.topExercise.sets === 1 ? '' : 's'}`]);
+  if (r.heaviest) rows.push(['Heaviest set', `${r.heaviest.name} · ${fmtNum(r.heaviest.weight)} kg × ${r.heaviest.reps}`]);
+  rows.push(['Time training', fmtDuration(r.durationMs)]);
+  const rowH = 96;
+  const badges: Badge[] = [];
+  if (r.prs) badges.push({ text: `★ ${r.prs} personal record${r.prs === 1 ? '' : 's'}`, color: C.gold, ink: '#2a1d00' });
+  const shown = r.achievements.slice(0, 3);
+  for (const a of shown) badges.push({ text: a.def.title, color: TIER_COLORS[a.def.tier], ink: '#1c1f24' });
+  if (r.achievements.length > shown.length) badges.push({ text: `+${r.achievements.length - shown.length} more`, color: '#d9dee5', ink: '#1c1f24' });
+  const lay = layoutBadges(ctx, badges, PAD, inner);
+
+  // Centre the content vertically when there's spare room.
+  const bottom = CARD_H - 140;
+  const badgesH = badges.length ? (r.achievements.length ? 28 : 0) + lay.height : 0;
+  const end = 250 + 58 + 50 + (160 * 2 + 24 + 36) + (rowH * rows.length + 16 + 36) + badgesH;
+  const shift = Math.max(0, Math.min(160, (bottom - end) / 2));
+
+  let y = 250 + shift;
+  ctx.fillStyle = C.text;
+  ctx.font = font(800, 80);
+  ctx.fillText(fit(ctx, r.label, inner), PAD, y);
+  y += 58;
+  ctx.fillStyle = C.muted;
+  ctx.font = font(500, 34);
+  const change =
+    r.volumeChange === null ? 'Your training month in numbers' : `Volume ${r.volumeChange >= 0 ? '+' : ''}${r.volumeChange}% vs last month`;
+  ctx.fillStyle = r.volumeChange === null ? C.muted : r.volumeChange >= 0 ? C.accent : '#ff9d9d';
+  ctx.fillText(change, PAD, y);
+
+  // 2 × 2 stat grid.
+  y += 50;
+  const tiles: [string, string][] = [
+    [String(r.workouts), r.workouts === 1 ? 'workout' : 'workouts'],
+    [String(r.trainingDays), r.trainingDays === 1 ? 'training day' : 'training days'],
+    [fmtVolume(r.volume), 'kg volume'],
+    [String(r.sets), r.sets === 1 ? 'set' : 'sets'],
+  ];
+  const gap = 24;
+  const tw = (inner - gap) / 2;
+  const th = 160;
+  tiles.forEach(([value, label], i) => {
+    const x = PAD + (i % 2) * (tw + gap);
+    const ty = y + Math.floor(i / 2) * (th + gap);
+    roundRect(ctx, x, ty, tw, th, 28);
+    ctx.fillStyle = C.surface;
+    ctx.fill();
+    ctx.fillStyle = C.text;
+    ctx.font = font(800, 64);
+    ctx.fillText(fit(ctx, value, tw - 56), x + 32, ty + 88);
+    ctx.fillStyle = C.muted;
+    ctx.font = font(500, 30);
+    ctx.fillText(label, x + 32, ty + 132);
+  });
+  y += th * 2 + gap + 36;
+
+  // Highlights.
+  roundRect(ctx, PAD, y, inner, rowH * rows.length + 16, 28);
+  ctx.fillStyle = C.surface;
+  ctx.fill();
+  rows.forEach(([label, value], i) => {
+    const ry = y + 8 + i * rowH;
+    if (i > 0) {
+      ctx.fillStyle = C.surface2;
+      ctx.fillRect(PAD + 28, ry, inner - 56, 2);
+    }
+    ctx.fillStyle = C.muted;
+    ctx.font = font(600, 26);
+    ctx.fillText(label.toUpperCase(), PAD + 32, ry + 38);
+    ctx.fillStyle = C.text;
+    ctx.font = font(700, 34);
+    ctx.fillText(fit(ctx, value, inner - 64), PAD + 32, ry + 80);
+  });
+  y += rowH * rows.length + 16 + 36;
+
+  // PRs and achievements.
+  const room = bottom - y;
+  if (badges.length && lay.height <= room) {
+    if (r.achievements.length) {
+      ctx.fillStyle = C.muted;
+      ctx.font = font(600, 26);
+      ctx.fillText(`${r.achievements.length} ACHIEVEMENT${r.achievements.length === 1 ? '' : 'S'} UNLOCKED`, PAD, y + 4);
+      y += 28;
+    }
+    drawBadges(ctx, lay.placed, y);
+  }
+
+  ctx.fillStyle = C.muted;
+  ctx.font = font(500, 28);
+  ctx.fillText('tracked with REPX', PAD, CARD_H - 72);
+  return toBlob(canvas);
+}
+
+export function recapFileName(r: MonthRecap): string {
+  return `repx-recap-${r.year}-${String(r.month + 1).padStart(2, '0')}.png`;
+}
+
+/** Canvas with the background and REPX brand row drawn. */
+function startCard(kicker: string) {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_W;
   canvas.height = CARD_H;
@@ -115,18 +267,30 @@ export async function renderShareCard(w: Workout, data: AppData): Promise<Blob> 
   ctx.textAlign = 'right';
   ctx.fillStyle = C.accent;
   ctx.font = font(800, 28);
-  ctx.fillText('WORKOUT COMPLETE', CARD_W - PAD, 114);
+  ctx.fillText(kicker, CARD_W - PAD, 114);
   ctx.textAlign = 'left';
+  return { canvas, ctx, PAD, inner };
+}
 
-  // Badges: PRs and streak.
-  const badges: { text: string; color: string; ink: string }[] = [];
+/** Draws the workout summary card and returns it as a PNG. */
+export async function renderShareCard(w: Workout, data: AppData): Promise<Blob> {
+  await document.fonts?.ready;
+  const s = summarize(w, data);
+  const { canvas, ctx, PAD, inner } = startCard('WORKOUT COMPLETE');
+
+  // Badges: PRs, streak and achievements earned in this workout.
+  const badges: Badge[] = [];
   if (s.prs) badges.push({ text: `★ ${s.prs} personal record${s.prs === 1 ? '' : 's'}`, color: C.gold, ink: '#2a1d00' });
   if (s.streak > 1) badges.push({ text: `${s.streak}-week streak`, color: C.accent, ink: C.accentInk });
+  const shown = s.achievements.slice(0, s.achievements.length > 3 ? 2 : 3);
+  for (const t of shown) badges.push({ text: `Unlocked: ${t}`, color: '#d9dee5', ink: '#1c1f24' });
+  if (s.achievements.length > shown.length) badges.push({ text: `+${s.achievements.length - shown.length} achievements`, color: '#d9dee5', ink: '#1c1f24' });
+  const badgeLayout = layoutBadges(ctx, badges, PAD, inner);
 
   // Layout: rows shrink to fit long workouts; short workouts are centred vertically.
   const footerTop = CARD_H - 120;
   const rowCount = s.rows.length + (s.more ? 1 : 0);
-  const listTop = 532 + (badges.length ? 96 : 0);
+  const listTop = 532 + (badges.length ? badgeLayout.height + 36 : 0);
   const rowH = Math.min(110, (footerTop - 32 - listTop - 16) / Math.max(rowCount, 1));
   const free = footerTop - 32 - (listTop + rowH * rowCount + 16);
   const shift = Math.max(0, Math.min(200, free / 2));
@@ -165,18 +329,8 @@ export async function renderShareCard(w: Workout, data: AppData): Promise<Blob> 
   });
   y += th + 36;
 
-  let bx = PAD;
-  ctx.font = font(800, 30);
-  for (const b of badges) {
-    const bw = ctx.measureText(b.text).width + 48;
-    roundRect(ctx, bx, y, bw, 60, 30);
-    ctx.fillStyle = b.color;
-    ctx.fill();
-    ctx.fillStyle = b.ink;
-    ctx.fillText(b.text, bx + 24, y + 41);
-    bx += bw + 16;
-  }
-  if (badges.length) y += 60 + 36;
+  drawBadges(ctx, badgeLayout.placed, y);
+  if (badges.length) y += badgeLayout.height + 36;
 
   // Exercise list.
   roundRect(ctx, PAD, y, inner, rowH * rowCount + 16, 28);
@@ -221,9 +375,7 @@ export async function renderShareCard(w: Workout, data: AppData): Promise<Blob> 
   ctx.font = font(500, 28);
   ctx.fillText(`${s.exercises} exercise${s.exercises === 1 ? '' : 's'} · tracked with REPX`, PAD, CARD_H - 72);
 
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not create the image'))), 'image/png'),
-  );
+  return toBlob(canvas);
 }
 
 export function shareFileName(w: Workout): string {

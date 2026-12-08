@@ -8,6 +8,7 @@ const PATHS: Record<Route, string> = {
   progress: '/progress',
   body: '/body',
   library: '/exercises',
+  achievements: '/achievements',
   settings: '/settings',
 };
 

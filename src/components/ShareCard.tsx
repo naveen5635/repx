@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Workout } from '../types';
 import { useStore } from '../lib/store';
 import { renderShareCard, shareFileName } from '../lib/shareCard';
+import { computeAchievements, earnedBy } from '../lib/achievements';
+import { MedalBadge } from './Achievements';
 import { Sheet } from './ui';
 import { DownloadIcon, ShareIcon } from './Icons';
 
@@ -17,9 +19,57 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** Preview of the workout summary image with Share / Save actions. */
+/** Workout summary image, with any achievements this workout earned. */
 export function ShareCardSheet({ workout, title = 'Share workout', onClose }: { workout: Workout; title?: string; onClose: () => void }) {
-  const { data, notify } = useStore();
+  const { data } = useStore();
+  const earned = earnedBy(computeAchievements(data), workout.id);
+  return (
+    <ImageShareSheet
+      title={title}
+      onClose={onClose}
+      renderKey={workout.id}
+      render={() => renderShareCard(workout, data)}
+      filename={shareFileName(workout)}
+      shareTitle={workout.name}
+      alt={`Summary image of ${workout.name}`}
+    >
+      {earned.length > 0 && (
+        <section className="earned" aria-label="Achievements unlocked">
+          <h3 className="earned-title">
+            Achievement{earned.length === 1 ? '' : 's'} unlocked
+          </h3>
+          <ul className="earned-list">
+            {earned.map((a) => (
+              <li key={a.def.id}>
+                <MedalBadge tier={a.def.tier} unlocked size={40} />
+                <span>
+                  <strong>{a.def.title}</strong>
+                  <span className="muted small block">{a.def.desc}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </ImageShareSheet>
+  );
+}
+
+interface ImageShareProps {
+  title: string;
+  onClose: () => void;
+  /** Re-renders the image when this changes. */
+  renderKey: string;
+  render: () => Promise<Blob>;
+  filename: string;
+  shareTitle: string;
+  alt: string;
+  children?: ReactNode;
+}
+
+/** Preview of a generated image with Share / Save actions. */
+export function ImageShareSheet({ title, onClose, renderKey, render, filename, shareTitle, alt, children }: ImageShareProps) {
+  const { notify } = useStore();
   const [blob, setBlob] = useState<Blob | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -27,7 +77,7 @@ export function ShareCardSheet({ workout, title = 'Share workout', onClose }: { 
   useEffect(() => {
     let alive = true;
     let objectUrl: string | null = null;
-    renderShareCard(workout, data)
+    render()
       .then((b) => {
         if (!alive) return;
         objectUrl = URL.createObjectURL(b);
@@ -44,16 +94,15 @@ export function ShareCardSheet({ workout, title = 'Share workout', onClose }: { 
     };
     // Render once per workout; later data changes don't need a new image.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workout.id]);
+  }, [renderKey]);
 
-  const filename = shareFileName(workout);
   const file = blob ? new File([blob], filename, { type: 'image/png' }) : null;
   const canShareFile = !!file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
 
   const share = async () => {
     if (!file) return;
     try {
-      await navigator.share({ files: [file], title: workout.name, text: `${workout.name} — tracked with REPX` });
+      await navigator.share({ files: [file], title: shareTitle, text: `${shareTitle} — tracked with REPX` });
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
       download(file, filename);
@@ -86,9 +135,10 @@ export function ShareCardSheet({ workout, title = 'Share workout', onClose }: { 
         </div>
       }
     >
+      {children}
       <div className="share-preview">
         {url ? (
-          <img src={url} alt={`Summary image of ${workout.name}`} width={1080} height={1350} />
+          <img src={url} alt={alt} width={1080} height={1350} />
         ) : failed ? (
           <p className="muted">Could not create the image on this device.</p>
         ) : (

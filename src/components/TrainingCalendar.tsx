@@ -1,20 +1,15 @@
-import { useMemo, useState } from "react";
-import type { Workout } from "../types";
-import { dayKey, streaks, weekStart } from "../lib/stats";
-import { useStore } from "../lib/store";
-import { ChevronLeft, ChevronRight, FlameIcon } from "./Icons";
-import { DAY_NAMES, WeeklyGoalSheet, describeGoal } from "./WeeklyGoal";
+import { useMemo, useState } from 'react';
+import type { Workout } from '../types';
+import { dayKey, streaks, weekStart } from '../lib/stats';
+import { useStore } from '../lib/store';
+import { ChevronLeft, ChevronRight, FlameIcon } from './Icons';
+import { DAY_NAMES, WeeklyGoalSheet, describeGoal } from './WeeklyGoal';
+import { RecapSheet } from './Recap';
 
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 /** Month grid (Monday first) with training days highlighted, plus weekly streaks. */
-export function TrainingCalendar({
-  workouts,
-  onOpenWorkout,
-}: {
-  workouts: Workout[];
-  onOpenWorkout: (id: string) => void;
-}) {
+export function TrainingCalendar({ workouts, onOpenWorkout }: { workouts: Workout[]; onOpenWorkout: (id: string) => void }) {
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -23,11 +18,11 @@ export function TrainingCalendar({
   const goalDays = data.settings.trainingDays;
   const hasGoal = goalDays.length > 0;
   const [editGoal, setEditGoal] = useState(false);
+  const [recap, setRecap] = useState(false);
   const s = streaks(workouts, Date.now(), hasGoal ? goalDays.length : 1);
   const byDay = useMemo(() => {
     const m = new Map<string, Workout[]>();
-    for (const w of workouts)
-      m.set(dayKey(w.startedAt), [...(m.get(dayKey(w.startedAt)) ?? []), w]);
+    for (const w of workouts) m.set(dayKey(w.startedAt), [...(m.get(dayKey(w.startedAt)) ?? []), w]);
     return m;
   }, [workouts]);
 
@@ -36,13 +31,8 @@ export function TrainingCalendar({
   const lead = (new Date(year, mon, 1).getDay() + 6) % 7;
   const days = new Date(year, mon + 1, 0).getDate();
   const today = dayKey(Date.now());
-  const cells: (number | null)[] = [
-    ...Array(lead).fill(null),
-    ...Array.from({ length: days }, (_, i) => i + 1),
-  ];
-  const inMonth = [...byDay.keys()].filter((k) =>
-    k.startsWith(`${year}-${String(mon + 1).padStart(2, "0")}`),
-  ).length;
+  const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+  const inMonth = [...byDay.keys()].filter((k) => k.startsWith(`${year}-${String(mon + 1).padStart(2, '0')}`)).length;
   const monday = weekStart(Date.now());
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday);
@@ -51,20 +41,8 @@ export function TrainingCalendar({
     const done = byDay.has(key);
     const planned = goalDays.includes(i);
     const past = key < today;
-    const state = done
-      ? "is-done"
-      : planned
-        ? past
-          ? "is-missed"
-          : "is-planned"
-        : "";
-    const status = done
-      ? "trained"
-      : planned
-        ? past
-          ? "missed"
-          : "planned"
-        : "rest day";
+    const state = done ? 'is-done' : planned ? (past ? 'is-missed' : 'is-planned') : '';
+    const status = done ? 'trained' : planned ? (past ? 'missed' : 'planned') : 'rest day';
     return { i, key, state, status, isToday: key === today, date: d.getDate() };
   });
   const todayIdx = (new Date().getDay() + 6) % 7;
@@ -72,35 +50,30 @@ export function TrainingCalendar({
   const hint = !hasGoal
     ? null
     : left === 0
-      ? "Goal reached this week. Nice work!"
+      ? 'Goal reached this week. Nice work!'
       : !byDay.has(today) && goalDays.includes(todayIdx)
         ? `Today is a training day · ${left} more to reach your goal.`
-        : `${left} more training day${left === 1 ? "" : "s"} to reach your goal this week.`;
-  const isCurrentMonth =
-    year === new Date().getFullYear() && mon === new Date().getMonth();
+        : `${left} more training day${left === 1 ? '' : 's'} to reach your goal this week.`;
+  const isCurrentMonth = year === new Date().getFullYear() && mon === new Date().getMonth();
 
   return (
     <section className="card calendar-card" aria-label="Training calendar">
       <div className="streak-row">
-        <div className={`streak-main${s.current ? " is-on" : ""}`}>
+        <div className={`streak-main${s.current ? ' is-on' : ''}`}>
           <FlameIcon size={28} />
           <div>
             <strong>
-              {s.current} week{s.current === 1 ? "" : "s"}
+              {s.current} week{s.current === 1 ? '' : 's'}
             </strong>
-            <span className="muted small block">
-              {hasGoal ? "goal streak" : "training streak"}
-            </span>
+            <span className="muted small block">{hasGoal ? 'goal streak' : 'training streak'}</span>
           </div>
         </div>
         <div className="streak-side">
           <span>
-            <strong>{hasGoal ? `${s.thisWeek}/${s.goal}` : s.thisWeek}</strong>{" "}
-            <span className="muted small">this week</span>
+            <strong>{hasGoal ? `${s.thisWeek}/${s.goal}` : s.thisWeek}</strong> <span className="muted small">this week</span>
           </span>
           <span>
-            <strong>{s.longest}</strong>{" "}
-            <span className="muted small">best streak</span>
+            <strong>{s.longest}</strong> <span className="muted small">best streak</span>
           </span>
         </div>
       </div>
@@ -124,7 +97,7 @@ export function TrainingCalendar({
             {week.map((d) => (
               <li
                 key={d.key}
-                className={`week-day ${d.state}${d.isToday ? " is-today" : ""}`}
+                className={`week-day ${d.state}${d.isToday ? ' is-today' : ''}`}
                 aria-label={`${DAY_NAMES[d.i]} ${d.date}: ${d.status}`}
               >
                 <span aria-hidden="true">{DAY_NAMES[d.i][0]}</span>
@@ -132,64 +105,39 @@ export function TrainingCalendar({
               </li>
             ))}
           </ol>
-          <p className={`streak-hint small${left === 0 ? " is-met" : ""}`}>
-            {hint}
-          </p>
-          <button
-            className="link-btn goal-edit"
-            onClick={() => setEditGoal(true)}
-          >
+          <p className={`streak-hint small${left === 0 ? ' is-met' : ''}`}>{hint}</p>
+          <button className="link-btn goal-edit" onClick={() => setEditGoal(true)}>
             Edit goal · {describeGoal(goalDays)}
           </button>
         </div>
       ) : (
         <>
-          {s.atRisk && (
-            <p className="streak-hint small">
-              Train once this week to keep your {s.current}-week streak going.
-            </p>
-          )}
-          <button
-            className="btn btn-ghost btn-block goal-set"
-            onClick={() => setEditGoal(true)}
-          >
+          {s.atRisk && <p className="streak-hint small">Train once this week to keep your {s.current}-week streak going.</p>}
+          <button className="btn btn-ghost btn-block goal-set" onClick={() => setEditGoal(true)}>
             Set a weekly goal
           </button>
         </>
       )}
       {editGoal && (
-        <WeeklyGoalSheet
-          initial={goalDays}
-          onClose={() => setEditGoal(false)}
-          onSave={(days) => updateSettings({ trainingDays: days })}
-        />
+        <WeeklyGoalSheet initial={goalDays} onClose={() => setEditGoal(false)} onSave={(days) => updateSettings({ trainingDays: days })} />
       )}
 
       <div className="cal-head">
-        <button
-          className="icon-btn"
-          aria-label="Previous month"
-          onClick={() => setMonth(new Date(year, mon - 1, 1))}
-        >
+        <button className="icon-btn" aria-label="Previous month" onClick={() => setMonth(new Date(year, mon - 1, 1))}>
           <ChevronLeft size={20} />
         </button>
         <div className="cal-title">
           <strong>
             {month.toLocaleDateString(undefined, {
-              month: "long",
-              year: "numeric",
+              month: 'long',
+              year: 'numeric',
             })}
           </strong>
           <span className="muted small block">
-            {inMonth} training day{inMonth === 1 ? "" : "s"}
+            {inMonth} training day{inMonth === 1 ? '' : 's'}
           </span>
         </div>
-        <button
-          className="icon-btn"
-          aria-label="Next month"
-          disabled={isCurrentMonth}
-          onClick={() => setMonth(new Date(year, mon + 1, 1))}
-        >
+        <button className="icon-btn" aria-label="Next month" disabled={isCurrentMonth} onClick={() => setMonth(new Date(year, mon + 1, 1))}>
           <ChevronRight size={20} />
         </button>
       </div>
@@ -201,18 +149,18 @@ export function TrainingCalendar({
         ))}
         {cells.map((d, i) => {
           if (!d) return <span key={`e${i}`} />;
-          const key = `${year}-${String(mon + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+          const key = `${year}-${String(mon + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
           const ws = byDay.get(key);
           const label = new Date(year, mon, d).toLocaleDateString(undefined, {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
           });
           return ws ? (
             <button
               key={key}
-              className={`cal-day has-workout${key === today ? " is-today" : ""}`}
-              aria-label={`${label}: ${ws.map((w) => w.name).join(", ")}`}
+              className={`cal-day has-workout${key === today ? ' is-today' : ''}`}
+              aria-label={`${label}: ${ws.map((w) => w.name).join(', ')}`}
               onClick={() => onOpenWorkout(ws[0].id)}
             >
               {d}
@@ -221,18 +169,20 @@ export function TrainingCalendar({
           ) : (
             <span
               key={key}
-              className={`cal-day${key === today ? " is-today" : ""}${key >= today && goalDays.includes(i % 7) ? " is-planned" : ""}`}
-              aria-label={
-                key >= today && goalDays.includes(i % 7)
-                  ? `${label}: planned`
-                  : label
-              }
+              className={`cal-day${key === today ? ' is-today' : ''}${key >= today && goalDays.includes(i % 7) ? ' is-planned' : ''}`}
+              aria-label={key >= today && goalDays.includes(i % 7) ? `${label}: planned` : label}
             >
               {d}
             </span>
           );
         })}
       </div>
+      {inMonth > 0 && (
+        <button className="btn btn-ghost btn-block recap-btn" onClick={() => setRecap(true)}>
+          {isCurrentMonth ? 'Month so far' : `${month.toLocaleDateString(undefined, { month: 'long' })} recap`}
+        </button>
+      )}
+      {recap && <RecapSheet year={year} month={mon} onClose={() => setRecap(false)} />}
     </section>
   );
 }

@@ -4,7 +4,7 @@ import type { Route } from '../types';
 import { useStore } from '../lib/store';
 import { describeProblem } from '../lib/storage';
 import { useInstall } from '../lib/install';
-import { AddSquareIcon, BookIcon, ChartIcon, CloseIcon, DownloadIcon, DumbbellIcon, HistoryIcon, HomeIcon, RulerIcon, SettingsIcon, ShareIcon, WarningIcon } from './Icons';
+import { AddSquareIcon, BookIcon, ChartIcon, CloseIcon, DownloadIcon, DumbbellIcon, HistoryIcon, HomeIcon, RulerIcon, SettingsIcon, ShareIcon, WarningIcon, TrophyIcon } from './Icons';
 import { Sheet } from './ui';
 
 const NAV: { route: Route; label: string; Icon: typeof HomeIcon }[] = [
@@ -16,10 +16,11 @@ const NAV: { route: Route; label: string; Icon: typeof HomeIcon }[] = [
 ];
 
 /** Screens without their own tab highlight the tab they belong to. */
-const TAB_FOR: Partial<Record<Route, Route>> = { body: 'progress', library: 'workout' };
+const TAB_FOR: Partial<Record<Route, Route>> = { body: 'progress', achievements: 'progress', library: 'workout' };
 const SIDE_EXTRA: { route: Route; label: string; Icon: typeof HomeIcon; after: Route }[] = [
   { route: 'library', label: 'Exercise library', Icon: BookIcon, after: 'workout' },
   { route: 'body', label: 'Body', Icon: RulerIcon, after: 'progress' },
+  { route: 'achievements', label: 'Achievements', Icon: TrophyIcon, after: 'progress' },
 ];
 
 interface NavProps {
