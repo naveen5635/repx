@@ -2015,3 +2015,292 @@ input[type='date'].text-input {
   width: fit-content;
   margin: 6px auto 0;
 }
+
+/* ============================================================ Templates */
+.set-target {
+  font-weight: 600;
+  font-size: 1rem;
+}
+.templates .section-head {
+  margin-top: 8px;
+}
+.template-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.template-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 12px 16px;
+}
+.template-card .grow {
+  display: flex;
+  flex-direction: column;
+}
+.tpl-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tpl-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.tpl-move {
+  display: flex;
+  flex-direction: column;
+}
+.tpl-move .icon-btn {
+  min-height: 48px;
+}
+.tpl-name {
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.tpl-sets {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tpl-save {
+  margin: 4px 0 4px;
+}
+.quick-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
+.quick-tpl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  text-align: left;
+  color: var(--text);
+}
+.quick-tpl > svg {
+  flex: none;
+  color: var(--accent);
+}
+.quick-tpl:active {
+  background: var(--surface-2);
+}
+
+/* ============================================================ Personal records */
+.pr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(255, 196, 0, 0.16);
+  color: #ffd45c;
+  font-size: 0.72rem;
+  font-weight: 800;
+  vertical-align: 2px;
+}
+.pr-pop {
+  position: fixed;
+  z-index: 70;
+  top: calc(var(--safe-top) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(calc(100% - 32px), 460px);
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 2px solid #ffd45c;
+  background: linear-gradient(135deg, #3a3418, var(--surface) 60%);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  animation: pr-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.pr-trophy {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: #ffd45c;
+  color: #3a2a00;
+  animation: pr-wiggle 0.9s ease-in-out 0.3s 2;
+}
+.pr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.35;
+}
+.pr-text strong {
+  color: #ffd45c;
+  font-size: 1.05rem;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.confetti i {
+  position: absolute;
+  top: 10px;
+  width: 7px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  animation: confetti 1.3s ease-out forwards;
+}
+.confetti i:nth-child(3n) {
+  background: #ffd45c;
+}
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+@keyframes pr-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -24px) scale(0.85);
+  }
+}
+@keyframes pr-wiggle {
+  25% {
+    transform: rotate(-12deg) scale(1.08);
+  }
+  75% {
+    transform: rotate(12deg) scale(1.08);
+  }
+}
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(120px) rotate(540deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}
+
+/* ============================================================ Calendar & streaks */
+.streak-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.streak-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+.streak-main strong {
+  font-size: 1.4rem;
+  color: var(--text);
+}
+.streak-main.is-on > svg {
+  color: #ff9f43;
+}
+.streak-side {
+  display: flex;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.streak-hint {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 159, 67, 0.12);
+  color: #ffc48a;
+}
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 6px;
+}
+.cal-title {
+  text-align: center;
+}
+/* No gap between cells: each day keeps a full-width tap area; the visible gap comes from a transparent border. */
+.calendar-card {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.calendar-card > :not(.cal-grid) {
+  margin-left: 10px;
+  margin-right: 10px;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cal-wd {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  padding-bottom: 2px;
+}
+.cal-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 14px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.cal-day.has-workout {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+.cal-day.has-workout:active {
+  background: var(--accent-press);
+}
+.cal-day.is-today {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+.cal-day.has-workout.is-today {
+  box-shadow: inset 0 0 0 2px var(--accent-ink);
+}
+.cal-count {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 0.6rem;
+  font-style: normal;
+  font-weight: 800;
+}
+@media (min-width: 1024px) {
+  .home-grid + .calendar-card,
+  .calendar-card {
+    max-width: 560px;
+  }
+}

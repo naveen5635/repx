@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ActiveWorkout, AppData, BodyMetric, Exercise, Measurement, SetDraft, Settings, Workout } from '../types';
+import type { ActiveWorkout, AppData, BodyMetric, Exercise, Measurement, PRKind, SetDraft, Settings, Template, Workout, WorkoutExercise } from '../types';
 import { KEYS, emptyData, loadAll, removeKey, writeJSON, type StorageProblem } from './storage';
 import { previousPerformance, suggestDraft, uid } from './stats';
 
@@ -27,7 +27,7 @@ interface StoreValue {
   removeExerciseFromActive: (workoutExerciseId: string) => void;
   setCurrentIndex: (index: number) => void;
   setDraft: (workoutExerciseId: string, draft: SetDraft) => void;
-  completeSet: (workoutExerciseId: string, weight: number, reps: number) => void;
+  completeSet: (workoutExerciseId: string, weight: number, reps: number, pr?: PRKind) => void;
   deleteSet: (workoutExerciseId: string, setId: string) => void;
   startRest: (seconds: number) => void;
   adjustRest: (deltaSeconds: number) => void;
@@ -39,6 +39,11 @@ interface StoreValue {
   /** Saves one date's measurements, replacing any entry for that date. */
   saveMeasurement: (date: string, values: Partial<Record<BodyMetric, number>>) => Measurement;
   deleteMeasurement: (id: string) => void;
+  /** Creates (no id) or updates a template. */
+  saveTemplate: (t: Pick<Template, 'name' | 'exercises'> & { id?: string }) => Template;
+  deleteTemplate: (id: string) => void;
+  /** Starts a workout with the template's exercises and planned sets. */
+  startFromTemplate: (id: string) => boolean;
   updateSettings: (patch: Partial<Settings>) => void;
   replaceAllData: (data: AppData) => void;
   eraseAllData: () => void;
@@ -203,13 +208,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const completeSet = useCallback(
-    (weId: string, weight: number, reps: number) =>
+    (weId: string, weight: number, reps: number, pr?: PRKind) =>
       patchActive((a) => {
         const settings = dataRef.current.settings;
         let nextDraft: SetDraft | undefined;
         const exercises = a.exercises.map((we) => {
           if (we.id !== weId) return we;
-          const updated = { ...we, sets: [...we.sets, { id: uid(), weight, reps, completedAt: Date.now() }] };
+          const set = { id: uid(), weight, reps, completedAt: Date.now(), ...(pr ? { pr } : {}) };
+          const updated = { ...we, sets: [...we.sets, set] };
           nextDraft = suggestDraft(updated, previousPerformance(dataRef.current.workouts, we.exerciseId));
           return updated;
         });
@@ -296,6 +302,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData((d) => ({ ...d, measurements: d.measurements.filter((m) => m.id !== id) }));
   }, []);
 
+  const saveTemplate = useCallback((t: Pick<Template, 'name' | 'exercises'> & { id?: string }): Template => {
+    const existing = t.id ? dataRef.current.templates.find((x) => x.id === t.id) : undefined;
+    const tpl: Template = existing
+      ? { ...existing, name: t.name, exercises: t.exercises }
+      : { id: uid(), name: t.name, createdAt: Date.now(), exercises: t.exercises };
+    dataRef.current = {
+      ...dataRef.current,
+      templates: existing ? dataRef.current.templates.map((x) => (x.id === tpl.id ? tpl : x)) : [...dataRef.current.templates, tpl],
+    };
+    setData(dataRef.current);
+    return tpl;
+  }, []);
+
+  const deleteTemplate = useCallback((id: string) => {
+    setData((d) => ({ ...d, templates: d.templates.filter((t) => t.id !== id) }));
+  }, []);
+
+  const startFromTemplate = useCallback(
+    (id: string) => {
+      const tpl = dataRef.current.templates.find((t) => t.id === id);
+      if (!tpl || active) return false;
+      const known = new Set(dataRef.current.exercises.map((e) => e.id));
+      const exercises: WorkoutExercise[] = tpl.exercises
+        .filter((e) => known.has(e.exerciseId))
+        .map((e) => ({ id: uid(), exerciseId: e.exerciseId, sets: [], targetSets: e.sets }));
+      const drafts = Object.fromEntries(
+        exercises.map((we) => [we.id, suggestDraft(we, previousPerformance(dataRef.current.workouts, we.exerciseId))]),
+      );
+      setActive({ id: uid(), name: tpl.name, startedAt: Date.now(), exercises, currentIndex: 0, drafts, rest: null });
+      dataRef.current = {
+        ...dataRef.current,
+        templates: dataRef.current.templates.map((t) => (t.id === id ? { ...t, lastUsedAt: Date.now() } : t)),
+      };
+      setData(dataRef.current);
+      return true;
+    },
+    [active],
+  );
+
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
   }, []);
@@ -341,6 +386,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteWorkout,
     saveMeasurement,
     deleteMeasurement,
+    saveTemplate,
+    deleteTemplate,
+    startFromTemplate,
     updateSettings,
     replaceAllData,
     eraseAllData,

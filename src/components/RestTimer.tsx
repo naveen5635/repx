@@ -150,3 +150,23 @@ export function useWakeLock(enabled: boolean) {
     };
   }, [enabled]);
 }
+
+/** Short rising fanfare for personal records. */
+export function playFanfare() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+    const osc = audioCtx!.createOscillator();
+    const gain = audioCtx!.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    const at = t0 + i * 0.12;
+    const len = i === 3 ? 0.45 : 0.14;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.3, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    osc.connect(gain).connect(audioCtx!.destination);
+    osc.start(at);
+    osc.stop(at + len + 0.02);
+  });
+}

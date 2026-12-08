@@ -110,6 +110,7 @@ await weight.fill('60');
 await reps.fill('8');
 await page.getByRole('button', { name: 'Complete Set 1' }).click();
 check('3. First set logged', (await page.locator('.set-row').count()) === 1);
+check('PR: no celebration in a first-ever session', (await page.locator('.pr-pop').count()) === 0);
 check('10. Rest timer auto-starts after a set', (await page.locator('.rest-running').count()) === 1);
 await page.getByRole('button', { name: 'Increase Weight by 2.5' }).click();
 check('4. Stepper + adds the configured increment', (await weight.inputValue()) === '62.5', await weight.inputValue());
@@ -155,6 +156,10 @@ check('3. Finished workout reflected in dashboard', JSON.stringify(await stats()
 await page.reload();
 await page.getByText('Recent workouts').waitFor();
 check('4. Saved workout persists after refresh', (await stored())?.workouts === 1 && (await stats())[0] === '1');
+check('Calendar: today highlighted, 1-week streak', (await page.locator('.cal-day.has-workout.is-today').count()) === 1 && /1 week/.test(await text('.streak-main')), await text('.streak-main'));
+await page.locator('.cal-day.has-workout.is-today').click();
+check('Calendar: tapping a training day opens the workout', (await page.locator('.panel .detail-ex').count()) >= 1);
+await page.keyboard.press('Escape');
 await shot('05-home-with-data');
 
 // ---------------------------------------------------------------- 11
@@ -167,6 +172,12 @@ check('11. Comparison shows the real previous sets', prevSets.length === 2 && /6
 check('11. Next set pre-filled from last time', (await weight.inputValue()) === '60' && (await reps.inputValue()) === '8');
 await weight.fill('65');
 await page.getByRole('button', { name: 'Complete Set 1' }).click();
+await page.locator('.pr-pop').waitFor({ timeout: 3000 });
+check('PR: celebration for a heavier weight', /New personal record/.test(await text('.pr-pop')) && /65 kg × 8/.test(await text('.pr-pop')) && /was 62.5 kg/.test(await text('.pr-pop')), (await text('.pr-pop')).replace(/s+/g, ' '));
+check('PR: set marked with a trophy', (await page.locator('.set-row .pr-badge').count()) === 1);
+await shot('20-pr');
+await page.locator('.pr-pop').waitFor({ state: 'detached', timeout: 7000 });
+check('PR: celebration hides by itself', true);
 check('11. Per-set delta vs last time', /5kg/.test(await text('.set-row .set-deltas')), await text('.set-row .set-deltas'));
 await shot('06-comparison');
 await page.getByRole('button', { name: 'Add exercise' }).first().click();
@@ -176,7 +187,7 @@ await page.locator('.ex-title h1', { hasText: 'Squat' }).waitFor();
 check('11. New exercise has no invented comparison', (await page.locator('.compare-empty').count()) === 1);
 await page.getByRole('button', { name: 'Discard workout' }).click();
 await page.getByRole('button', { name: 'Discard', exact: true }).click();
-await page.getByRole('button', { name: 'Start Workout' }).waitFor();
+await page.getByRole('button', { name: 'Start empty workout' }).waitFor();
 check('Discarding a workout leaves saved history intact', (await stored())?.workouts === 1);
 
 // ---------------------------------------------------------------- 8
@@ -284,6 +295,42 @@ await page.getByRole('button', { name: 'Merge with my data' }).click();
 await nav('Home').click();
 check('13. JSON backup + restore includes body measurements', backup.data.measurements?.length === 2 && (await page.evaluate(() => JSON.parse(localStorage.getItem('gym-tracker:v1:data')).measurements.length)) === 2);
 check('13. JSON restore brings data back', JSON.stringify(await stats()) === JSON.stringify(['1', '1', '2', '980 kg-reps']), (await stats()).join(' | '));
+
+// ---------------------------------------------------------------- Templates
+await nav('History').click();
+await page.locator('.only-mobile .list-card').first().click();
+await page.getByRole('button', { name: 'Save as template' }).click();
+check('Templates: save a finished workout as a template', (await page.evaluate(() => JSON.parse(localStorage.getItem('gym-tracker:v1:data')).templates.length)) === 1);
+await page.keyboard.press('Escape');
+await nav('Workout').click();
+await page.locator('.template-card').first().waitFor();
+await page.locator('.template-card').first().getByRole('button', { name: /^Edit template/ }).click();
+const tplName = page.locator('.panel').getByPlaceholder('e.g. Push Day');
+await tplName.fill('Push Day');
+await page.locator('.panel').getByRole('button', { name: 'More sets' }).first().click();
+await page.locator('.panel').getByRole('button', { name: 'Add exercise' }).click();
+await page.getByLabel('Exercise name').fill('plank');
+await page.locator('.picker-item.lib', { hasText: /^Plank/ }).first().click();
+const tplRows = await page.locator('.tpl-row').allInnerTexts();
+check('Templates: editor lists exercises with set counts', tplRows.length === 2 && /3\s*sets/.test(tplRows[0]), JSON.stringify(tplRows));
+await shot('21-template-editor');
+await page.getByRole('button', { name: 'Save template' }).click();
+await page.locator('.template-card', { hasText: 'Push Day' }).waitFor();
+await page.getByRole('button', { name: 'Start Push Day' }).click();
+await page.locator('.ex-title h1').waitFor();
+check(
+  'Templates: one tap starts the routine with planned sets',
+  (await text('.workout-name')).includes('Push Day') && (await page.locator('.ex-tab').count()) === 3 && /of 3/.test(await text('.set-entry-head h2')) && (await text('.ex-tab.is-active .ex-tab-count')) === '0/3',
+  `${await text('.set-entry-head h2')} | ${await text('.ex-tab.is-active .ex-tab-count')}`,
+);
+check('Templates: previous numbers pre-filled', (await weight.inputValue()) === '60' && (await reps.inputValue()) === '8');
+await shot('22-template-workout');
+await page.getByRole('button', { name: 'Discard workout' }).click();
+await page.getByRole('button', { name: 'Discard', exact: true }).click();
+await nav('Home').click();
+check('Templates: quick start on Home', (await page.locator('.quick-tpl', { hasText: 'Push Day' }).count()) === 1);
+await page.waitForTimeout(3500); // let toasts clear
+await page.locator('.calendar-card').screenshot({ path: path.join(OUT, '23-home-calendar.png') });
 
 // ---------------------------------------------------------------- 5 / 6 / 7 install
 const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();
@@ -394,7 +441,7 @@ await page.goto(`${BASE}/history`);
 await page.locator('h1', { hasText: 'History' }).waitFor();
 check('14. App loads offline (deep link /history)', controlled && (await page.locator('.list-card').count()) >= 1);
 await nav('Workout').click();
-await page.getByRole('button', { name: 'Start Workout' }).click();
+await page.getByRole('button', { name: 'Start empty workout' }).click();
 await page.getByRole('button', { name: 'Add Exercise' }).click();
 await page.getByLabel('Exercise name').fill('Deadlift');
 await page.keyboard.press('Enter');
@@ -429,7 +476,7 @@ await dp.locator('.sidebar').getByRole('button', { name: 'Progress' }).click();
 check('15. Desktop: progress charts', (await dp.locator('.chart svg').count()) >= 2);
 await shot('13-desktop-progress', dp);
 await dp.locator('.sidebar').getByRole('button', { name: 'Workout' }).click();
-await dp.getByRole('button', { name: 'Start Workout' }).click();
+await dp.getByRole('button', { name: 'Start empty workout' }).click();
 await dp.getByRole('button', { name: 'Add Exercise' }).click();
 await dp.locator('.picker-item', { hasText: 'Bench Press' }).click();
 await dp.getByText('Last time', { exact: true }).waitFor();

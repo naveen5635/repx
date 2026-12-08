@@ -3,7 +3,7 @@ import type { Route } from '../types';
 import { useStore } from '../lib/store';
 import { byNewest, fmtDate, fmtDuration, fmtNum, fmtTime, fmtVolume, workoutSetCount, workoutVolume } from '../lib/stats';
 import { EmptyState, Sheet, useConfirm } from '../components/ui';
-import { ChevronRight, FileIcon, HistoryIcon, PlusIcon, TrashIcon } from '../components/Icons';
+import { ChevronRight, FileIcon, HistoryIcon, PlayIcon, PlusIcon, TrashIcon, TrophyIcon } from '../components/Icons';
 
 export async function exportPdf(kind: 'all' | string, notify: (m: string) => void, data: ReturnType<typeof useStore>['data']) {
   try {
@@ -137,8 +137,9 @@ export function History({ navigate, onOpenWorkout }: { navigate: (r: Route) => v
 }
 
 export function WorkoutDetail({ id, onClose }: { id: string; onClose: () => void }) {
-  const { data, deleteWorkout, notify } = useStore();
+  const { data, deleteWorkout, notify, saveTemplate } = useStore();
   const confirm = useConfirm();
+  const [savedTpl, setSavedTpl] = useState(false);
   const [busy, setBusy] = useState(false);
   const w = data.workouts.find((x) => x.id === id);
   if (!w) return null;
@@ -200,6 +201,17 @@ export function WorkoutDetail({ id, onClose }: { id: string; onClose: () => void
           <span className="muted small">kg-reps</span>
         </div>
       </div>
+      <button
+        className="btn btn-ghost btn-block tpl-save"
+        disabled={savedTpl}
+        onClick={() => {
+          saveTemplate({ name: w.name, exercises: w.exercises.map((we) => ({ exerciseId: we.exerciseId, sets: Math.max(1, we.sets.length) })) });
+          setSavedTpl(true);
+          notify(`Saved “${w.name}” as a template.`);
+        }}
+      >
+        <PlayIcon size={18} /> {savedTpl ? 'Saved as template' : 'Save as template'}
+      </button>
       {w.exercises.map((we) => (
         <section key={we.id} className="detail-ex">
           <h3>{names.get(we.exerciseId) ?? 'Exercise'}</h3>
@@ -209,6 +221,11 @@ export function WorkoutDetail({ id, onClose }: { id: string; onClose: () => void
                 <span className="set-num">{i + 1}</span>
                 <span className="set-main">
                   <strong>{fmtNum(s.weight)}</strong> kg × <strong>{s.reps}</strong>
+                  {s.pr && (
+                    <span className="pr-badge">
+                      <TrophyIcon size={13} /> PR
+                    </span>
+                  )}
                 </span>
                 <span className="muted small">{fmtVolume(s.weight * s.reps)} kg-reps</span>
               </li>

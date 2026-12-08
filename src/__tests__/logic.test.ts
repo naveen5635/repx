@@ -132,3 +132,41 @@ describe('exercise library', () => {
     expect(lib.filter((e: { frames: number }) => e.frames === 2).length).toBeGreaterThan(850);
   });
 });
+
+describe('personal records', () => {
+  const hist = [w('a', 1, 'bench', [[60, 8], [62.5, 6]])];
+  it('does not celebrate a first-ever session', async () => {
+    const { detectPR } = await import('../lib/stats');
+    expect(detectPR([], 'bench', [], { weight: 100, reps: 5 })).toBeNull();
+  });
+  it('detects a heavier weight', async () => {
+    const { detectPR } = await import('../lib/stats');
+    expect(detectPR(hist, 'bench', [], { weight: 65, reps: 3 })).toMatchObject({ kind: 'weight', previous: 62.5, value: 65 });
+  });
+  it('detects a better estimated 1RM at the same weight', async () => {
+    const { detectPR } = await import('../lib/stats');
+    expect(detectPR(hist, 'bench', [], { weight: 62.5, reps: 8 })?.kind).toBe('e1rm');
+    expect(detectPR(hist, 'bench', [], { weight: 60, reps: 8 })).toBeNull();
+  });
+  it('counts earlier sets in the same session', async () => {
+    const { detectPR } = await import('../lib/stats');
+    expect(detectPR(hist, 'bench', [{ weight: 70, reps: 3 }], { weight: 67.5, reps: 3 })).toBeNull();
+  });
+});
+
+describe('weekly streaks', () => {
+  it('counts consecutive weeks and keeps an unfinished week alive', async () => {
+    const { streaks } = await import('../lib/stats');
+    const now = new Date(2026, 11, 10, 12).getTime(); // Thursday
+    const day = (y: number, m: number, d: number) => new Date(y, m, d, 9).getTime();
+    const ws = [
+      w('a', day(2026, 10, 17), 'x', [[1, 1]]), // 3 weeks ago
+      w('b', day(2026, 10, 24), 'x', [[1, 1]]), // 2 weeks ago
+      w('c', day(2026, 11, 2), 'x', [[1, 1]]), // last week
+      w('d', day(2026, 9, 1), 'x', [[1, 1]]), // older, separate run
+    ];
+    expect(streaks(ws, now)).toEqual({ current: 3, longest: 3, thisWeek: 0, atRisk: true });
+    expect(streaks([...ws, w('e', day(2026, 11, 8), 'x', [[1, 1]])], now)).toMatchObject({ current: 4, thisWeek: 1, atRisk: false });
+    expect(streaks([], now).current).toBe(0);
+  });
+});

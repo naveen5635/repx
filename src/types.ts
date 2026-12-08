@@ -17,17 +17,32 @@ export interface Measurement {
   values: Partial<Record<BodyMetric, number>>;
 }
 
+export type PRKind = 'weight' | 'e1rm';
+
 export interface SetEntry {
   id: string;
   weight: number; // kg
   reps: number;
   completedAt: number;
+  /** Set when this set beat the exercise's previous best. */
+  pr?: PRKind;
 }
 
 export interface WorkoutExercise {
   id: string;
   exerciseId: string;
   sets: SetEntry[];
+  /** Planned number of sets when started from a template. */
+  targetSets?: number;
+}
+
+/** A saved routine: which exercises to do and how many sets of each. */
+export interface Template {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt?: number;
+  exercises: { exerciseId: string; sets: number }[];
 }
 
 export interface Workout {
@@ -69,6 +84,7 @@ export interface AppData {
   exercises: Exercise[];
   workouts: Workout[];
   measurements: Measurement[];
+  templates: Template[];
   settings: Settings;
 }
 

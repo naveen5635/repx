@@ -178,3 +178,93 @@ export function parseNum(v: string): number {
   const n = parseFloat(v.replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
 }
+
+/* ------------------------------------------------------------ Personal records */
+
+export interface PRResult {
+  kind: 'weight' | 'e1rm';
+  /** The previous best: heaviest weight (kg) or best estimated 1RM (kg). */
+  previous: number;
+  value: number;
+}
+
+/**
+ * Checks whether a new set beats this exercise's best so far: saved workouts plus earlier sets in the
+ * current session. Only exercises with saved history can set a PR, so a first-ever session does not
+ * celebrate every set.
+ */
+export function detectPR(
+  workouts: Workout[],
+  exerciseId: string,
+  sessionSets: Pick<SetEntry, 'weight' | 'reps'>[],
+  next: { weight: number; reps: number },
+): PRResult | null {
+  const history = workouts.flatMap((w) => w.exercises.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets));
+  if (!history.length || next.weight <= 0) return null;
+  const all = [...history, ...sessionSets];
+  const bestWeight = Math.max(...all.map((s) => s.weight));
+  const best1RM = Math.max(...all.map((s) => estimate1RM(s as SetEntry)));
+  if (next.weight > bestWeight) return { kind: 'weight', previous: bestWeight, value: next.weight };
+  const e1rm = estimate1RM(next as SetEntry);
+  if (e1rm > best1RM + 1e-9) return { kind: 'e1rm', previous: best1RM, value: e1rm };
+  return null;
+}
+
+/* ------------------------------------------------------------ Calendar & streaks */
+
+/** Local YYYY-MM-DD for a timestamp. */
+export function dayKey(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Monday 00:00 (local) of the week containing ts. */
+export function weekStart(ts: number): number {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+function prevWeek(ts: number): number {
+  const d = new Date(ts);
+  d.setDate(d.getDate() - 7);
+  return d.getTime();
+}
+
+export interface StreakInfo {
+  /** Consecutive weeks with at least one workout, ending this week (or last week if none yet this week). */
+  current: number;
+  longest: number;
+  thisWeek: number;
+  /** True when this week has no workout yet but the streak from last week is still alive. */
+  atRisk: boolean;
+}
+
+export function streaks(workouts: Workout[], now = Date.now()): StreakInfo {
+  const weeks = new Set(workouts.map((w) => weekStart(w.startedAt)));
+  const thisWeekStart = weekStart(now);
+  const thisWeek = workouts.filter((w) => weekStart(w.startedAt) === thisWeekStart).length;
+
+  let cursor = weeks.has(thisWeekStart) ? thisWeekStart : prevWeek(thisWeekStart);
+  let current = 0;
+  while (weeks.has(cursor)) {
+    current++;
+    cursor = prevWeek(cursor);
+  }
+
+  let longest = 0;
+  for (const start of weeks) {
+    if (weeks.has(prevWeek(start))) continue; // only count from the first week of each run
+    let len = 0;
+    let c = start;
+    while (weeks.has(c)) {
+      len++;
+      const d = new Date(c);
+      d.setDate(d.getDate() + 7);
+      c = d.getTime();
+    }
+    longest = Math.max(longest, len);
+  }
+  return { current, longest, thisWeek, atRisk: current > 0 && thisWeek === 0 };
+}

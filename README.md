@@ -30,6 +30,9 @@ To try it on a phone on the same Wi-Fi, run `npm run build && npm run preview` a
 ## Features
 
 - **Workouts:** log sets with large weight/rep controls, rest timer, and a comparison with your last session.
+- **Templates:** save a routine (Workout tab → Templates, or History → a workout → Save as template) and start it in one tap from Home → Quick start. Sets show as "Set 2 of 4" and the last weights are pre-filled.
+- **Personal records:** beating your best weight or estimated 1RM for an exercise triggers a celebration (sound + vibration) and marks the set with a PR badge in the workout and in History. Only exercises with earlier history count.
+- **Training calendar:** Home shows a month calendar of training days plus a weekly streak (weeks run Monday–Sunday). Tap a highlighted day to open that workout.
 - **Body measurements** (Progress → Body): weight (kg) plus chest, arms, upper belly, belly, lower belly (waist) and quads in **inches**, for any date you choose. One entry per date; tap an entry to edit it.
 - **Exercise library:** 880 exercises with step-by-step instructions and a looping start/end-position animation, from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain). Search it from Home → Exercise library or while adding an exercise to a workout. It is a reference catalogue only: nothing is added to "My exercises" or your stats until you use it.
 

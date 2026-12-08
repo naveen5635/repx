@@ -4,10 +4,12 @@ import { byNewest, fmtDate, fmtDuration, fmtVolume, totals, workoutSetCount, wor
 import { StatTile } from '../components/ui';
 import { InstallCard } from '../components/Chrome';
 import { LineChart } from '../components/LineChart';
-import { BookIcon, ChevronRight, DumbbellIcon, PlusIcon, RulerIcon } from '../components/Icons';
+import { TrainingCalendar } from '../components/TrainingCalendar';
+import { BookIcon, ChevronRight, DumbbellIcon, PlayIcon, PlusIcon, RulerIcon } from '../components/Icons';
 
 export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void; onOpenWorkout: (id: string) => void }) {
-  const { data, active, startWorkout } = useStore();
+  const { data, active, startWorkout, startFromTemplate } = useStore();
+  const quickTemplates = [...data.templates].sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt)).slice(0, 4);
   const t = totals(data.workouts);
   const recent = [...data.workouts].sort(byNewest).slice(0, 4);
   const isEmpty = data.workouts.length === 0;
@@ -88,6 +90,33 @@ export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void
           <PlusIcon size={22} /> Start Workout
         </button>
       )}
+
+      {!active && quickTemplates.length > 0 && (
+        <section aria-label="Start from a template">
+          <h2 className="section-title">Quick start</h2>
+          <div className="quick-templates">
+            {quickTemplates.map((t) => (
+              <button
+                key={t.id}
+                className="card quick-tpl"
+                onClick={() => {
+                  if (startFromTemplate(t.id)) navigate('workout');
+                }}
+              >
+                <PlayIcon size={18} />
+                <span className="grow min0">
+                  <strong className="block truncate">{t.name}</strong>
+                  <span className="muted small">
+                    {t.exercises.length} exercises · {t.exercises.reduce((n, e) => n + e.sets, 0)} sets
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!isEmpty && <TrainingCalendar workouts={data.workouts} onOpenWorkout={onOpenWorkout} />}
 
       {!isEmpty && (
         <div className="home-grid">

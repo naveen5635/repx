@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Route, SetEntry, WorkoutExercise } from '../types';
 import { useStore } from '../lib/store';
-import { fmtDate, fmtNum, parseNum, previousPerformance, suggestDraft, type PreviousPerformance } from '../lib/stats';
+import { detectPR, fmtDate, fmtNum, parseNum, previousPerformance, suggestDraft, type PRResult, type PreviousPerformance } from '../lib/stats';
 import { EmptyState, Sheet, Stepper, useConfirm } from '../components/ui';
-import { RestTimer, unlockAudio, useWakeLock } from '../components/RestTimer';
+import { RestTimer, playFanfare, unlockAudio, useWakeLock } from '../components/RestTimer';
+import { TemplatesSection } from './Templates';
+import { TrophyIcon } from '../components/Icons';
 import { ArrowDown, ArrowUp, CheckIcon, ChevronLeft, ChevronRight, DumbbellIcon, EditIcon, FlagIcon, PlayIcon, PlusIcon, TrashIcon } from '../components/Icons';
 import { findByName, searchLibrary, titleCase, useLibrary, type LibraryExercise } from '../lib/library';
 import { ExerciseInfoSheet, LibraryThumb } from '../components/ExerciseInfo';
@@ -47,9 +49,10 @@ function StartWorkoutView() {
           />
         </label>
         <button className="btn btn-primary btn-lg btn-block" onClick={() => startWorkout(name)}>
-          <PlusIcon size={22} /> {first ? 'Start Your First Workout' : 'Start Workout'}
+          <PlusIcon size={22} /> {first ? 'Start Your First Workout' : 'Start empty workout'}
         </button>
       </section>
+      <TemplatesSection />
     </div>
   );
 }
@@ -75,6 +78,7 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
   const confirm = useConfirm();
   const [picker, setPicker] = useState(false);
   const [howTo, setHowTo] = useState<LibraryExercise | null>(null);
+  const [celebration, setCelebration] = useState<{ key: number; name: string; pr: PRResult; reps: number } | null>(null);
   const library = useLibrary();
   const [editingName, setEditingName] = useState(false);
   const elapsed = useElapsed(active!.startedAt);
@@ -101,8 +105,17 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
     if (!Number.isFinite(weight) || weight < 0) return notify('Enter a valid weight (0 for bodyweight).');
     if (!Number.isFinite(reps) || reps < 1) return notify('Enter how many reps you did.');
     unlockAudio();
-    navigator.vibrate?.(30);
-    completeSet(current.id, Math.round(weight * 100) / 100, Math.round(reps));
+    const w = Math.round(weight * 100) / 100;
+    const r = Math.round(reps);
+    const pr = detectPR(data.workouts, current.exerciseId, current.sets, { weight: w, reps: r });
+    completeSet(current.id, w, r, pr?.kind);
+    if (pr) {
+      setCelebration({ key: Date.now(), name: names.get(current.exerciseId) ?? 'Exercise', pr, reps: r });
+      if (data.settings.vibrate) navigator.vibrate?.([60, 40, 60, 40, 220]);
+      if (data.settings.sound) playFanfare();
+    } else {
+      navigator.vibrate?.(30);
+    }
   };
 
   const onFinish = async () => {
@@ -186,7 +199,7 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
               onClick={() => setCurrentIndex(i)}
             >
               <span className="truncate">{names.get(we.exerciseId) ?? 'Exercise'}</span>
-              <span className="ex-tab-count">{we.sets.length}</span>
+              <span className="ex-tab-count">{we.targetSets ? `${we.sets.length}/${we.targetSets}` : we.sets.length}</span>
             </button>
           ))}
           <button className="ex-tab ex-tab-add" onClick={() => setPicker(true)} aria-label="Add exercise">
@@ -243,7 +256,14 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
           <div className="workout-col">
             <section className="card set-entry" aria-label="Current set">
               <div className="set-entry-head">
-                <h2>Set {current.sets.length + 1}</h2>
+                <h2>
+                  Set {current.sets.length + 1}
+                  {current.targetSets ? (
+                    <span className="muted set-target">
+                      {current.sets.length < current.targetSets ? ` of ${current.targetSets}` : ' · extra set'}
+                    </span>
+                  ) : null}
+                </h2>
                 {previous?.sets[current.sets.length] && (
                   <span className="target">
                     Last time: {fmtNum(previous.sets[current.sets.length].weight)} kg × {previous.sets[current.sets.length].reps}
@@ -338,6 +358,7 @@ function ActiveWorkoutView({ navigate }: { navigate: (r: Route) => void }) {
       )}
 
       {picker && <ExercisePicker onClose={() => setPicker(false)} />}
+      {celebration && <PRCelebration key={celebration.key} name={celebration.name} pr={celebration.pr} reps={celebration.reps} onDone={() => setCelebration(null)} />}
       {howTo && <ExerciseInfoSheet exercise={howTo} onClose={() => setHowTo(null)} />}
     </div>
   );
@@ -361,6 +382,11 @@ function SetRow({ index, set, prev, onDelete }: { index: number; set: SetEntry; 
       <span className="set-num">{index + 1}</span>
       <span className="set-main">
         <strong>{fmtNum(set.weight)}</strong> kg × <strong>{set.reps}</strong>
+        {set.pr && (
+          <span className="pr-badge" title={set.pr === 'weight' ? 'Heaviest weight ever' : 'Best estimated 1-rep max'}>
+            <TrophyIcon size={13} /> PR
+          </span>
+        )}
       </span>
       <span className="set-deltas">
         {prev ? (
@@ -422,11 +448,15 @@ function Comparison({ previous, current }: { previous: PreviousPerformance | nul
 
 /* --------------------------------------------------------------- Picker */
 
-function ExercisePicker({ onClose }: { onClose: () => void }) {
+/**
+ * Search "My exercises" and the library. By default adds to the active workout;
+ * pass onPick to use it elsewhere (e.g. the template editor).
+ */
+export function ExercisePicker({ onClose, onPick, selectedIds }: { onClose: () => void; onPick?: (exerciseId: string) => void; selectedIds?: string[] }) {
   const { data, active, createExercise, addExerciseToActive } = useStore();
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
-  const inWorkout = new Set(active?.exercises.map((e) => e.exerciseId));
+  const inWorkout = new Set(selectedIds ?? active?.exercises.map((e) => e.exerciseId));
   const lastUsed = useMemo(() => {
     const m = new Map<string, number>();
     for (const w of data.workouts) for (const we of w.exercises) m.set(we.exerciseId, Math.max(m.get(we.exerciseId) ?? 0, w.startedAt));
@@ -445,7 +475,7 @@ function ExercisePicker({ onClose }: { onClose: () => void }) {
   const libExact = library && query ? findByName(library, query) : undefined;
 
   const add = (id: string) => {
-    addExerciseToActive(id);
+    (onPick ?? addExerciseToActive)(id);
     onClose();
   };
   const create = () => {
@@ -491,7 +521,7 @@ function ExercisePicker({ onClose }: { onClose: () => void }) {
             <button className="picker-item" onClick={() => add(e.id)}>
               <span className="grow truncate">{e.name}</span>
               {inWorkout.has(e.id) ? (
-                <span className="pill">in workout</span>
+                <span className="pill">{selectedIds ? 'added' : 'in workout'}</span>
               ) : lastUsed.get(e.id) ? (
                 <span className="muted small">{fmtDate(lastUsed.get(e.id)!, { day: 'numeric', month: 'short' })}</span>
               ) : null}
@@ -521,5 +551,40 @@ function ExercisePicker({ onClose }: { onClose: () => void }) {
         </>
       )}
     </Sheet>
+  );
+}
+
+/* -------------------------------------------------------- PR celebration */
+
+const CONFETTI = Array.from({ length: 18 }, (_, i) => i);
+
+function PRCelebration({ name, pr, reps, onDone }: { name: string; pr: PRResult; reps: number; onDone: () => void }) {
+  // The workout screen re-renders every second; keep the auto-hide timer from restarting.
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const t = setTimeout(() => done.current(), 4500);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="pr-pop" role="status" aria-live="assertive" onClick={onDone}>
+      <div className="confetti" aria-hidden="true">
+        {CONFETTI.map((i) => (
+          <i key={i} style={{ left: `${(i * 53) % 100}%`, animationDelay: `${(i % 6) * 0.08}s` }} />
+        ))}
+      </div>
+      <div className="pr-trophy">
+        <TrophyIcon size={30} />
+      </div>
+      <div className="pr-text">
+        <strong>New personal record!</strong>
+        <span>
+          {name}:{' '}
+          {pr.kind === 'weight'
+            ? `${fmtNum(pr.value)} kg × ${reps}, your heaviest ever (was ${fmtNum(pr.previous)} kg)`
+            : `best estimated 1-rep max: ${fmtNum(pr.value, 1)} kg (was ${fmtNum(pr.previous, 1)} kg)`}
+        </span>
+      </div>
+    </div>
   );
 }

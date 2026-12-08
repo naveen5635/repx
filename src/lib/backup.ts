@@ -1,4 +1,4 @@
-import type { AppData, BodyMetric, Exercise, Measurement, SetEntry, Workout } from '../types';
+import type { AppData, BodyMetric, Exercise, Measurement, SetEntry, Template, Workout } from '../types';
 import { DEFAULT_SETTINGS } from './storage';
 import { METRICS, isISODate } from './body';
 
@@ -21,7 +21,13 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 function cleanSet(v: unknown): SetEntry | null {
   const s = v as Partial<SetEntry>;
   if (!s || !isStr(s.id) || !isNum(s.weight) || !isNum(s.reps)) return null;
-  return { id: s.id, weight: s.weight, reps: s.reps, completedAt: isNum(s.completedAt) ? s.completedAt : 0 };
+  return {
+    id: s.id,
+    weight: s.weight,
+    reps: s.reps,
+    completedAt: isNum(s.completedAt) ? s.completedAt : 0,
+    ...(s.pr === 'weight' || s.pr === 'e1rm' ? { pr: s.pr } : {}),
+  };
 }
 
 function cleanWorkout(v: unknown): Workout | null {
@@ -50,6 +56,22 @@ function cleanMeasurement(v: unknown): Measurement | null {
   return { id: m.id, date: m.date, createdAt: isNum(m.createdAt) ? m.createdAt : 0, values };
 }
 
+function cleanTemplate(v: unknown, exerciseIds: Set<string>): Template | null {
+  const t = v as Partial<Template>;
+  if (!t || !isStr(t.id) || !isStr(t.name) || !Array.isArray(t.exercises)) return null;
+  const exercises = t.exercises
+    .filter((e) => e && isStr(e.exerciseId) && exerciseIds.has(e.exerciseId))
+    .map((e) => ({ exerciseId: e.exerciseId, sets: isNum(e.sets) ? Math.min(20, Math.max(1, Math.round(e.sets))) : 3 }));
+  if (!exercises.length) return null;
+  return {
+    id: t.id,
+    name: t.name,
+    createdAt: isNum(t.createdAt) ? t.createdAt : 0,
+    ...(isNum(t.lastUsedAt) ? { lastUsedAt: t.lastUsedAt } : {}),
+    exercises,
+  };
+}
+
 export type ParseResult = { ok: true; data: AppData } | { ok: false; error: string };
 
 /** Validates an imported backup file. Accepts the wrapped format or a raw AppData object. */
@@ -76,9 +98,11 @@ export function parseBackup(text: string): ParseResult {
   const workouts = raw.workouts.map(cleanWorkout).filter((w): w is Workout => !!w);
   // Backups made before body tracking existed simply have no measurements.
   const measurements = (Array.isArray(raw.measurements) ? raw.measurements : []).map(cleanMeasurement).filter((m): m is Measurement => !!m);
+  const ids = new Set(exercises.map((e) => e.id));
+  const templates = (Array.isArray(raw.templates) ? raw.templates : []).map((t) => cleanTemplate(t, ids)).filter((t): t is Template => !!t);
   return {
     ok: true,
-    data: { schemaVersion: 1, exercises, workouts, measurements, settings: { ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) } },
+    data: { schemaVersion: 1, exercises, workouts, measurements, templates, settings: { ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) } },
   };
 }
 
@@ -127,7 +151,14 @@ export function mergeData(
     dates.add(m.date);
     addedMeasurements++;
   }
-  return { data: { ...current, exercises, workouts, measurements }, addedWorkouts, addedExercises, addedMeasurements };
+  const templateIds = new Set(current.templates.map((t) => t.id));
+  const templates = [
+    ...current.templates,
+    ...incoming.templates
+      .filter((t) => !templateIds.has(t.id))
+      .map((t) => ({ ...t, exercises: t.exercises.map((e) => ({ ...e, exerciseId: idMap.get(e.exerciseId) ?? e.exerciseId })) })),
+  ];
+  return { data: { ...current, exercises, workouts, measurements, templates }, addedWorkouts, addedExercises, addedMeasurements };
 }
 
 export function isIOS(): boolean {
