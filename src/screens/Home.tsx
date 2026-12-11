@@ -8,8 +8,9 @@ import { LineChart } from '../components/LineChart';
 import { TrainingCalendar } from '../components/TrainingCalendar';
 import { TrophyShelfCard } from '../components/Achievements';
 import { RecapReadyCard } from '../components/Recap';
+import { SupplementsTodayCard } from '../components/Supplements';
 import { computeAchievements } from '../lib/achievements';
-import { BookIcon, ChevronRight, DumbbellIcon, PlayIcon, PlusIcon, RulerIcon } from '../components/Icons';
+import { BookIcon, ChevronRight, DumbbellIcon, PlayIcon, PlusIcon, RulerIcon, PillIcon } from '../components/Icons';
 
 export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void; onOpenWorkout: (id: string) => void }) {
   const { data, active, startWorkout, startFromTemplate } = useStore();
@@ -86,9 +87,20 @@ export function Home({ navigate, onOpenWorkout }: { navigate: (r: Route) => void
             <span className="muted small block">How-to animations</span>
           </span>
         </button>
+        {data.supplements.length === 0 && (
+          <button className="card quick" onClick={() => navigate('supplements')}>
+            <PillIcon size={22} />
+            <span>
+              <strong>Supplements</strong>
+              <span className="muted small block">Track daily intake</span>
+            </span>
+          </button>
+        )}
       </section>
 
       <RecapReadyCard />
+
+      <SupplementsTodayCard navigate={navigate} />
 
       <InstallCard />
 

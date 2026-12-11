@@ -242,3 +242,64 @@ describe('monthly recap', () => {
     expect(pendingRecap(data, new Date(2027, 0, 2))).toBeNull(); // nothing in December
   });
 });
+
+describe('supplements', () => {
+  it('computes what is due, training-day-only items, adherence and streaks', async () => {
+    const { dayChecklist, daySummary, adherence, supplementStreak, shiftDay } = await import('../lib/supplements');
+    const data = emptyData();
+    const today = '2026-12-10'; // Thursday
+    const created = new Date(2026, 11, 1, 8).getTime();
+    data.settings.trainingDays = [0, 2, 4]; // Mon, Wed, Fri
+    data.supplements = [
+      { id: 'cr', name: 'Creatine', dose: 5, unit: 'g', timesPerDay: 1, createdAt: created },
+      { id: 'pre', name: 'Pre-workout', unit: 'scoop', timesPerDay: 1, trainingDaysOnly: true, createdAt: created },
+      { id: 'fish', name: 'Fish oil', unit: 'capsule', timesPerDay: 2, createdAt: created },
+      { id: 'old', name: 'Paused one', unit: 'g', timesPerDay: 1, paused: true, createdAt: created },
+    ];
+    const log = (supplementId: string, date: string) => data.supplementLogs.push({ id: `${supplementId}-${date}-${data.supplementLogs.length}`, supplementId, date, takenAt: 0 });
+    // Thursday is not a planned day and has no workout: pre-workout isn't due.
+    expect(dayChecklist(data, today).map((i) => i.s.id)).toEqual(['cr', 'fish']);
+    // A workout makes it a training day.
+    data.workouts = [w('x', new Date(2026, 11, 10, 18).getTime(), 'e', [[1, 1]])];
+    expect(dayChecklist(data, today).map((i) => i.s.id).sort()).toEqual(['cr', 'fish', 'pre']);
+    data.workouts = [];
+
+    // Last 3 days fully taken, the day before only partly.
+    for (let i = 1; i <= 3; i++) {
+      const d = shiftDay(today, -i);
+      for (const item of dayChecklist(data, d)) for (let n = 0; n < item.due; n++) log(item.s.id, d);
+    }
+    log('cr', shiftDay(today, -4));
+    expect(supplementStreak(data, today)).toBe(3); // today still open, doesn't break it
+    expect(daySummary(data, today)).toEqual({ due: 3, taken: 0 });
+    log('cr', today);
+    expect(daySummary(data, today)).toEqual({ due: 3, taken: 1 });
+    // Creatine since 1 Dec: 9 past days due, taken on 4 of them (+ today, which counts only once taken).
+    expect(adherence(data, data.supplements[0], 30, today)).toBe(Math.round((5 / 10) * 100));
+    // Days before a supplement was added are not counted as missed.
+    expect(dayChecklist(data, '2026-11-19', true)).toEqual([]);
+    expect(dayChecklist(data, '2026-11-19').length).toBe(2); // but can still be back-filled
+  });
+
+  it('round-trips through backup and drops logs for unknown supplements', async () => {
+    const { makeBackup, parseBackup, mergeData } = await import('../lib/backup');
+    const data = emptyData();
+    data.supplements = [{ id: 's1', name: 'Creatine', dose: 5, unit: 'g', timesPerDay: 1, createdAt: 1 }];
+    data.supplementLogs = [
+      { id: 'l1', supplementId: 's1', date: '2026-12-01', takenAt: 2 },
+      { id: 'l2', supplementId: 'ghost', date: '2026-12-01', takenAt: 3 },
+      { id: 'l3', supplementId: 's1', date: 'bad', takenAt: 4 },
+    ];
+    const parsed = parseBackup(JSON.stringify(makeBackup(data)));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.supplements).toEqual(data.supplements);
+    expect(parsed.data.supplementLogs.map((l) => l.id)).toEqual(['l1']);
+    const merged = mergeData(emptyData(), parsed.data).data;
+    expect(merged.supplements.length).toBe(1);
+    expect(mergeData(merged, parsed.data).data.supplementLogs.length).toBe(1); // no duplicates
+    // Old backups without supplements still load.
+    const old = parseBackup(JSON.stringify({ exercises: [], workouts: [] }));
+    expect(old.ok && old.data.supplements).toEqual([]);
+  });
+});

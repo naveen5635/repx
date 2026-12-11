@@ -1,4 +1,5 @@
-import type { AppData, BodyMetric, Exercise, Measurement, SetEntry, Template, Workout } from '../types';
+import type { AppData, BodyMetric, Exercise, Measurement, SetEntry, Supplement, SupplementLog, Template, Workout } from '../types';
+import { cleanSupplement, cleanSupplementLog } from './supplements';
 import { cleanSettings } from './storage';
 import { METRICS, isISODate } from './body';
 
@@ -100,9 +101,15 @@ export function parseBackup(text: string): ParseResult {
   const measurements = (Array.isArray(raw.measurements) ? raw.measurements : []).map(cleanMeasurement).filter((m): m is Measurement => !!m);
   const ids = new Set(exercises.map((e) => e.id));
   const templates = (Array.isArray(raw.templates) ? raw.templates : []).map((t) => cleanTemplate(t, ids)).filter((t): t is Template => !!t);
+  // Backups made before supplement tracking existed have no supplements.
+  const supplements = (Array.isArray(raw.supplements) ? raw.supplements : []).map(cleanSupplement).filter((s): s is Supplement => !!s);
+  const suppIds = new Set(supplements.map((s) => s.id));
+  const supplementLogs = (Array.isArray(raw.supplementLogs) ? raw.supplementLogs : [])
+    .map(cleanSupplementLog)
+    .filter((l): l is SupplementLog => !!l && suppIds.has(l.supplementId));
   return {
     ok: true,
-    data: { schemaVersion: 1, exercises, workouts, measurements, templates, settings: cleanSettings(raw.settings) },
+    data: { schemaVersion: 1, exercises, workouts, measurements, templates, supplements, supplementLogs, settings: cleanSettings(raw.settings) },
   };
 }
 
@@ -158,7 +165,17 @@ export function mergeData(
       .filter((t) => !templateIds.has(t.id))
       .map((t) => ({ ...t, exercises: t.exercises.map((e) => ({ ...e, exerciseId: idMap.get(e.exerciseId) ?? e.exerciseId })) })),
   ];
-  return { data: { ...current, exercises, workouts, measurements, templates }, addedWorkouts, addedExercises, addedMeasurements };
+  // Supplements and their logs: add anything not already present (matched by id).
+  const suppIds = new Set(current.supplements.map((s) => s.id));
+  const supplements = [...current.supplements, ...incoming.supplements.filter((s) => !suppIds.has(s.id))];
+  const logIds = new Set(current.supplementLogs.map((l) => l.id));
+  const supplementLogs = [...current.supplementLogs, ...incoming.supplementLogs.filter((l) => !logIds.has(l.id))];
+  return {
+    data: { ...current, exercises, workouts, measurements, templates, supplements, supplementLogs },
+    addedWorkouts,
+    addedExercises,
+    addedMeasurements,
+  };
 }
 
 export function isIOS(): boolean {

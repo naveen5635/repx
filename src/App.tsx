@@ -13,6 +13,7 @@ import { SettingsScreen } from './screens/Settings';
 import { Body } from './screens/Body';
 import { Library } from './screens/Library';
 import { AchievementsScreen } from './screens/Achievements';
+import { SupplementsScreen } from './screens/Supplements';
 import type { Route } from './types';
 
 /** Switches between strength progress and body measurements. */
@@ -55,6 +56,7 @@ function Shell() {
           {route === 'progress' && <Progress />}
           {route === 'body' && <Body />}
           {route === 'achievements' && <AchievementsScreen />}
+          {route === 'supplements' && <SupplementsScreen />}
           {route === 'library' && <Library navigate={navigate} />}
           {route === 'settings' && <SettingsScreen />}
         </div>

@@ -81,13 +81,44 @@ export interface Settings {
   trainingDays: number[];
 }
 
+export type SupplementUnit = 'g' | 'mg' | 'mcg' | 'IU' | 'ml' | 'scoop' | 'capsule' | 'tablet';
+export type SupplementTiming = 'morning' | 'pre-workout' | 'post-workout' | 'with-meals' | 'evening' | 'bedtime';
+
+/** A supplement the user takes. */
+export interface Supplement {
+  id: string;
+  name: string;
+  /** Amount per dose, e.g. 5 (g). Optional. */
+  dose?: number;
+  unit: SupplementUnit;
+  /** Doses per day, 1–6. */
+  timesPerDay: number;
+  timing?: SupplementTiming;
+  /** Only due on training days (planned weekly-goal days or days with a workout). */
+  trainingDaysOnly?: boolean;
+  /** Paused supplements stay in history but leave the daily checklist. */
+  paused?: boolean;
+  createdAt: number;
+}
+
+/** One dose taken. */
+export interface SupplementLog {
+  id: string;
+  supplementId: string;
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string;
+  takenAt: number;
+}
+
 export interface AppData {
   schemaVersion: 1;
   exercises: Exercise[];
   workouts: Workout[];
   measurements: Measurement[];
   templates: Template[];
+  supplements: Supplement[];
+  supplementLogs: SupplementLog[];
   settings: Settings;
 }
 
-export type Route = 'home' | 'workout' | 'history' | 'progress' | 'body' | 'library' | 'achievements' | 'settings';
+export type Route = 'home' | 'workout' | 'history' | 'progress' | 'body' | 'library' | 'achievements' | 'supplements' | 'settings';

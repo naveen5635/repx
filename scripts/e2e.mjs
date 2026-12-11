@@ -393,6 +393,52 @@ check('Recap: saves a PNG image', (await readFile(recapPath)).subarray(1, 4).toS
 await page.keyboard.press('Escape');
 await page.locator('.share-preview').waitFor({ state: 'detached' });
 
+// ---------------------------------------------------------------- Supplements
+await page.locator('.quick', { hasText: 'Supplements' }).click();
+await page.getByText('No supplements yet.').waitFor();
+check('Supplements: opens from Home, starts empty, Home tab stays active', new URL(page.url()).pathname === '/supplements' && (await nav('Home').getAttribute('aria-current')) === 'page');
+await page.getByRole('button', { name: 'Add supplement' }).click();
+const suppSheet = page.locator('.panel');
+await suppSheet.getByRole('button', { name: 'Creatine', exact: true }).click();
+check('Supplements: preset fills name and dose', (await suppSheet.getByPlaceholder('e.g. Creatine').inputValue()) === 'Creatine' && (await suppSheet.locator('input[inputmode=decimal]').inputValue()) === '5');
+check('Supplements: dose field uses the decimal keypad', (await suppSheet.locator('input[inputmode=decimal]').count()) === 1);
+await shot('30-supp-editor');
+await suppSheet.getByRole('button', { name: 'Add supplement' }).click();
+await page.locator('.dose-row').first().waitFor();
+await page.getByRole('button', { name: 'Add supplement' }).click();
+await suppSheet.getByPlaceholder('e.g. Creatine').fill('Fish oil');
+await suppSheet.getByRole('button', { name: 'More times per day' }).click();
+await suppSheet.getByRole('button', { name: 'Add supplement' }).click();
+await page.locator('.dose-row', { hasText: 'Fish oil' }).waitFor();
+check('Supplements: today checklist lists both', (await page.locator('.supp-day .dose-row').count()) === 2 && /0 of 3 doses/.test(await text('.supp-day-title')), await text('.supp-day-title'));
+await page.getByRole('button', { name: 'Mark Creatine taken' }).click();
+await page.getByRole('button', { name: 'Mark Fish oil taken (dose 1 of 2)' }).click();
+check('Supplements: multi-dose shows 1/2', (await text('.dose-row[data-supplement="Fish oil"] .dose-count')) === '1/2');
+await page.getByRole('button', { name: 'Mark Fish oil taken (dose 2 of 2)' }).click();
+check('Supplements: all doses ticked off', /3 of 3 doses/.test(await text('.supp-day-title')) && (await page.locator('.supp-day .dose-row.is-done').count()) === 2, await text('.supp-day-title'));
+await page.getByRole('button', { name: 'Undo Creatine' }).click();
+check('Supplements: tapping a done item undoes it', /2 of 3 doses/.test(await text('.supp-day-title')));
+await page.getByRole('button', { name: 'Mark Creatine taken' }).click();
+await page.getByRole('button', { name: 'Previous day' }).click();
+check('Supplements: can go back to yesterday', (await text('.supp-day-title')).includes('Yesterday'));
+await page.getByRole('button', { name: 'Mark Creatine taken' }).click();
+await page.getByRole('button', { name: 'Back to today' }).click();
+await page.reload();
+await page.locator('.supp-card').first().waitFor();
+const suppStore = await page.evaluate(() => JSON.parse(localStorage.getItem('gym-tracker:v1:data')));
+check('Supplements: saved and restored after refresh', suppStore.supplements.length === 2 && suppStore.supplementLogs.length === 4 && /3 of 3 doses/.test(await text('.supp-day-title')));
+check('Supplements: 7-day strip per supplement', (await page.locator('.supp-card').first().locator('.supp-week li').count()) === 7);
+check('Supplements: no horizontal scroll', await noHScroll());
+const smallSupp = await smallTargets();
+check('Supplements: touch targets ≥48px', smallSupp.length === 0, smallSupp.join('; '));
+await page.waitForTimeout(3500); // let toasts clear
+await shot('29-supplements');
+await nav('Home').click();
+await page.locator('.supp-today').waitFor();
+check('Supplements: Home shows today\'s checklist', /3 of 3 doses taken/.test(await text('.supp-today')) && (await page.locator('.supp-today .dose-row').count()) === 2);
+const suppBackup = await page.evaluate(() => localStorage.getItem('gym-tracker:v1:data'));
+check('Supplements: included in saved data for JSON backup', JSON.parse(suppBackup).supplementLogs.length === 4);
+
 // ---------------------------------------------------------------- 5 / 6 / 7 install
 const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();
 check(

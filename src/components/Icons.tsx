@@ -186,3 +186,9 @@ export const CalendarIcon = (p: P) => (
     <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
   </Svg>
 );
+export const PillIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M10.5 20.5a4.95 4.95 0 0 1-7-7l10-10a4.95 4.95 0 0 1 7 7z" />
+    <path d="M8.5 8.5l7 7" />
+  </Svg>
+);

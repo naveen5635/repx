@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ActiveWorkout, AppData, BodyMetric, Exercise, Measurement, PRKind, SetDraft, Settings, Template, Workout, WorkoutExercise } from '../types';
+import type { ActiveWorkout, AppData, BodyMetric, Exercise, Measurement, PRKind, SetDraft, Settings, Supplement, Template, Workout, WorkoutExercise } from '../types';
 import { KEYS, emptyData, loadAll, removeKey, writeJSON, type StorageProblem } from './storage';
 import { previousPerformance, suggestDraft, uid } from './stats';
 
@@ -42,6 +42,14 @@ interface StoreValue {
   /** Creates (no id) or updates a template. */
   saveTemplate: (t: Pick<Template, 'name' | 'exercises'> & { id?: string }) => Template;
   deleteTemplate: (id: string) => void;
+  /** Creates (no id) or updates a supplement. */
+  saveSupplement: (s: Omit<Supplement, 'id' | 'createdAt'> & { id?: string }) => Supplement;
+  /** Deletes a supplement and its intake history. */
+  deleteSupplement: (id: string) => void;
+  /** Records one dose taken on a date (YYYY-MM-DD). */
+  logDose: (supplementId: string, date: string) => void;
+  /** Removes the most recent dose logged on a date. */
+  undoDose: (supplementId: string, date: string) => void;
   /** Starts a workout with the template's exercises and planned sets. */
   startFromTemplate: (id: string) => boolean;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -319,6 +327,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData((d) => ({ ...d, templates: d.templates.filter((t) => t.id !== id) }));
   }, []);
 
+  const saveSupplement = useCallback((input: Omit<Supplement, 'id' | 'createdAt'> & { id?: string }): Supplement => {
+    const existing = input.id ? dataRef.current.supplements.find((x) => x.id === input.id) : undefined;
+    const { id: _id, ...fields } = input;
+    void _id;
+    const sup: Supplement = existing ? { id: existing.id, createdAt: existing.createdAt, ...fields } : { id: uid(), createdAt: Date.now(), ...fields };
+    dataRef.current = {
+      ...dataRef.current,
+      supplements: existing ? dataRef.current.supplements.map((x) => (x.id === sup.id ? sup : x)) : [...dataRef.current.supplements, sup],
+    };
+    setData(dataRef.current);
+    return sup;
+  }, []);
+
+  const deleteSupplement = useCallback((id: string) => {
+    setData((d) => ({ ...d, supplements: d.supplements.filter((x) => x.id !== id), supplementLogs: d.supplementLogs.filter((l) => l.supplementId !== id) }));
+  }, []);
+
+  const logDose = useCallback((supplementId: string, date: string) => {
+    setData((d) => ({ ...d, supplementLogs: [...d.supplementLogs, { id: uid(), supplementId, date, takenAt: Date.now() }] }));
+  }, []);
+
+  const undoDose = useCallback((supplementId: string, date: string) => {
+    setData((d) => {
+      const mine = d.supplementLogs.filter((l) => l.supplementId === supplementId && l.date === date);
+      if (!mine.length) return d;
+      const last = mine.reduce((a, b) => (b.takenAt >= a.takenAt ? b : a));
+      return { ...d, supplementLogs: d.supplementLogs.filter((l) => l.id !== last.id) };
+    });
+  }, []);
+
   const startFromTemplate = useCallback(
     (id: string) => {
       const tpl = dataRef.current.templates.find((t) => t.id === id);
@@ -388,6 +426,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteMeasurement,
     saveTemplate,
     deleteTemplate,
+    saveSupplement,
+    deleteSupplement,
+    logDose,
+    undoDose,
     startFromTemplate,
     updateSettings,
     replaceAllData,
